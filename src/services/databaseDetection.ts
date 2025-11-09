@@ -9,6 +9,7 @@ export type DatabaseType =
   | "sqlite"
   | "mongodb"
   | "prisma"
+  | "SQL File"
   | "unknown";
 
 export interface DatabaseSchema {

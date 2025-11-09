@@ -6,6 +6,11 @@ import {
   Download,
   Table as TableIcon,
   Link2,
+  Upload,
+  Sparkles,
+  FileText,
+  Trash2,
+  Copy,
 } from "lucide-react";
 import {
   ReactFlow,
@@ -26,6 +31,7 @@ import {
   type DatabaseSchema,
   type Table,
 } from "../services/databaseDetection";
+import { isClaudeInitialized } from "../services/claude";
 
 // Custom Table Node Component
 function TableNode({ data }: { data: any }) {
@@ -66,6 +72,147 @@ const nodeTypes = {
   tableNode: TableNode,
 };
 
+// Sample schemas for quick start
+const SAMPLE_SCHEMAS: Record<string, DatabaseSchema> = {
+  ecommerce: {
+    type: "postgresql",
+    source: "Sample: E-commerce",
+    tables: [
+      {
+        name: "users",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "email", type: "VARCHAR(255)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "username", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "first_name", type: "VARCHAR(100)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "last_name", type: "VARCHAR(100)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "created_at", type: "TIMESTAMP", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "products",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "name", type: "VARCHAR(255)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "description", type: "TEXT", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "price", type: "DECIMAL(10,2)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "stock_quantity", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "category", type: "VARCHAR(100)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "orders",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "user_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "users", column: "id" } },
+          { name: "total_amount", type: "DECIMAL(10,2)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "status", type: "VARCHAR(50)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "created_at", type: "TIMESTAMP", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "order_items",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "order_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "orders", column: "id" } },
+          { name: "product_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "products", column: "id" } },
+          { name: "quantity", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "unit_price", type: "DECIMAL(10,2)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+    ],
+    relationships: [
+      { from: { table: "orders", column: "user_id" }, to: { table: "users", column: "id" }, type: "many-to-one" },
+      { from: { table: "order_items", column: "order_id" }, to: { table: "orders", column: "id" }, type: "many-to-one" },
+      { from: { table: "order_items", column: "product_id" }, to: { table: "products", column: "id" }, type: "many-to-one" },
+    ],
+  },
+  blog: {
+    type: "postgresql",
+    source: "Sample: Blog System",
+    tables: [
+      {
+        name: "authors",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "name", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "email", type: "VARCHAR(255)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "bio", type: "TEXT", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "posts",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "author_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "authors", column: "id" } },
+          { name: "title", type: "VARCHAR(255)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "content", type: "TEXT", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "status", type: "VARCHAR(20)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "view_count", type: "INTEGER", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "comments",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "post_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "posts", column: "id" } },
+          { name: "author_name", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "content", type: "TEXT", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "is_approved", type: "BOOLEAN", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+    ],
+    relationships: [
+      { from: { table: "posts", column: "author_id" }, to: { table: "authors", column: "id" }, type: "many-to-one" },
+      { from: { table: "comments", column: "post_id" }, to: { table: "posts", column: "id" }, type: "many-to-one" },
+    ],
+  },
+  hr: {
+    type: "postgresql",
+    source: "Sample: HR System",
+    tables: [
+      {
+        name: "departments",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "name", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "code", type: "VARCHAR(20)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "budget", type: "DECIMAL(12,2)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "employees",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "employee_code", type: "VARCHAR(20)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "first_name", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "last_name", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "email", type: "VARCHAR(255)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "department_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "departments", column: "id" } },
+          { name: "job_title", type: "VARCHAR(100)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "manager_id", type: "INTEGER", nullable: true, isPrimaryKey: false, isForeignKey: true, references: { table: "employees", column: "id" } },
+          { name: "salary", type: "DECIMAL(10,2)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+      {
+        name: "projects",
+        columns: [
+          { name: "id", type: "SERIAL", nullable: false, isPrimaryKey: true, isForeignKey: false },
+          { name: "name", type: "VARCHAR(200)", nullable: false, isPrimaryKey: false, isForeignKey: false },
+          { name: "department_id", type: "INTEGER", nullable: false, isPrimaryKey: false, isForeignKey: true, references: { table: "departments", column: "id" } },
+          { name: "budget", type: "DECIMAL(12,2)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+          { name: "status", type: "VARCHAR(20)", nullable: true, isPrimaryKey: false, isForeignKey: false },
+        ],
+      },
+    ],
+    relationships: [
+      { from: { table: "employees", column: "department_id" }, to: { table: "departments", column: "id" }, type: "many-to-one" },
+      { from: { table: "employees", column: "manager_id" }, to: { table: "employees", column: "id" }, type: "many-to-one" },
+      { from: { table: "projects", column: "department_id" }, to: { table: "departments", column: "id" }, type: "many-to-one" },
+    ],
+  },
+};
+
 export default function SQLQueryBuilder() {
   const { repoPath } = useSettingsStore();
   const [schemas, setSchemas] = useState<DatabaseSchema[]>([]);
@@ -75,9 +222,23 @@ export default function SQLQueryBuilder() {
   const [isDetecting, setIsDetecting] = useState(false);
   const [selectedTables, setSelectedTables] = useState<Set<string>>(new Set());
   const [generatedSQL, setGeneratedSQL] = useState("");
-  const [queryType, setQueryType] = useState<"select" | "join" | "insert">(
+  const [queryType, setQueryType] = useState<"select" | "join" | "insert" | "update" | "delete" | "create">(
     "select"
   );
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [optimizationResult, setOptimizationResult] = useState<{optimized: string; explanation: string} | null>(null);
+  
+  // Fine-grained query options
+  const [selectedColumns, setSelectedColumns] = useState<Record<string, string[]>>({});
+  const [whereConditions, setWhereConditions] = useState<Array<{table: string; column: string; operator: string; value: string}>>([]);
+  const [groupByColumns, setGroupByColumns] = useState<Array<{table: string; column: string}>>([]);
+  const [havingCondition, setHavingCondition] = useState("");
+  const [orderByColumns, setOrderByColumns] = useState<Array<{table: string; column: string; direction: "ASC" | "DESC"}>>([]);
+  const [limitValue, setLimitValue] = useState("");
+  const [offsetValue, setOffsetValue] = useState("");
+  const [distinctEnabled, setDistinctEnabled] = useState(false);
+  const [joinType, setJoinType] = useState<"INNER" | "LEFT" | "RIGHT" | "FULL">("INNER");
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -166,81 +327,120 @@ export default function SQLQueryBuilder() {
     setSelectedTables(newSelection);
   };
 
-  const generateQuery = () => {
+  const generateAdvancedQuery = () => {
     if (!selectedSchema || selectedTables.size === 0) {
       alert("Please select at least one table");
       return;
     }
 
-    const tables = selectedSchema.tables.filter((t) =>
-      selectedTables.has(t.name)
-    );
-
+    const tables = selectedSchema.tables.filter((t) => selectedTables.has(t.name));
     let sql = "";
 
-    switch (queryType) {
-      case "select":
-        sql = generateSelectQuery(tables);
-        break;
-      case "join":
-        sql = generateJoinQuery(tables, selectedSchema);
-        break;
-      case "insert":
-        sql = generateInsertQuery(tables[0]);
-        break;
+    if (queryType === "select" || queryType === "join") {
+      // Build SELECT clause
+      let selectClause = distinctEnabled ? "SELECT DISTINCT\n" : "SELECT\n";
+      
+      const columns: string[] = [];
+      tables.forEach(table => {
+        const tableCols = selectedColumns[table.name] || [];
+        if (tableCols.length === 0) {
+          // If no specific columns selected, select all
+          table.columns.forEach(col => {
+            columns.push(`  ${table.name}.${col.name}`);
+          });
+        } else {
+          tableCols.forEach(col => {
+            columns.push(`  ${table.name}.${col}`);
+          });
+        }
+      });
+
+      selectClause += columns.length > 0 ? columns.join(",\n") : "  *";
+      sql = selectClause;
+
+      // Build FROM clause
+      sql += `\nFROM ${tables[0].name}`;
+
+      // Build JOIN clauses
+      if (queryType === "join" && tables.length > 1) {
+        const mainTable = tables[0];
+        const joinTables = tables.slice(1);
+
+        joinTables.forEach(joinTable => {
+          const rel = selectedSchema.relationships.find(
+            r =>
+              (r.from.table === mainTable.name && r.to.table === joinTable.name) ||
+              (r.from.table === joinTable.name && r.to.table === mainTable.name)
+          );
+
+          if (rel) {
+            sql += `\n${joinType} JOIN ${joinTable.name} ON ${rel.from.table}.${rel.from.column} = ${rel.to.table}.${rel.to.column}`;
+          } else {
+            sql += `\n${joinType} JOIN ${joinTable.name} ON ${mainTable.name}.id = ${joinTable.name}.${mainTable.name.toLowerCase()}_id`;
+          }
+        });
+      }
+
+      // Build WHERE clause
+      if (whereConditions.length > 0) {
+        const whereClauses = whereConditions.map(w => 
+          `${w.table}.${w.column} ${w.operator} ${w.value}`
+        );
+        sql += `\nWHERE\n  ${whereClauses.join("\n  AND ")}`;
+      }
+
+      // Build GROUP BY clause
+      if (groupByColumns.length > 0) {
+        const groupByCols = groupByColumns.map(g => `${g.table}.${g.column}`);
+        sql += `\nGROUP BY ${groupByCols.join(", ")}`;
+      }
+
+      // Build HAVING clause
+      if (havingCondition.trim()) {
+        sql += `\nHAVING ${havingCondition}`;
+      }
+
+      // Build ORDER BY clause
+      if (orderByColumns.length > 0) {
+        const orderByCols = orderByColumns.map(o => `${o.table}.${o.column} ${o.direction}`);
+        sql += `\nORDER BY ${orderByCols.join(", ")}`;
+      }
+
+      // Build LIMIT clause
+      if (limitValue.trim()) {
+        sql += `\nLIMIT ${limitValue}`;
+      }
+
+      // Build OFFSET clause
+      if (offsetValue.trim()) {
+        sql += `\nOFFSET ${offsetValue}`;
+      }
+
+      sql += ";";
+    } else {
+      // For other query types, use the simple generators
+      switch (queryType) {
+        case "insert":
+          sql = generateInsertQuery(tables[0]);
+          break;
+        case "update":
+          sql = generateUpdateQuery(tables[0]);
+          break;
+        case "delete":
+          sql = generateDeleteQuery(tables[0]);
+          break;
+        case "create":
+          sql = generateCreateQuery(tables[0]);
+          break;
+      }
     }
 
     setGeneratedSQL(sql);
+    setOptimizationResult(null);
   };
 
-  const generateSelectQuery = (tables: Table[]): string => {
-    const queries = tables.map((table) => {
-      const columns = table.columns.map((col) => `  ${col.name}`).join(",\n");
-      return `-- Select all from ${table.name}\nSELECT\n${columns}\nFROM ${table.name};\n`;
-    });
-
-    return queries.join("\n");
-  };
-
-  const generateJoinQuery = (
-    tables: Table[],
-    schema: DatabaseSchema
-  ): string => {
-    if (tables.length < 2) {
-      return (
-        "-- Need at least 2 tables for a JOIN query\n" +
-        generateSelectQuery(tables)
-      );
-    }
-
-    const mainTable = tables[0];
-    const joinTables = tables.slice(1);
-
-    // Find relationships
-    const joins = joinTables
-      .map((joinTable) => {
-        const rel = schema.relationships.find(
-          (r) =>
-            (r.from.table === mainTable.name &&
-              r.to.table === joinTable.name) ||
-            (r.from.table === joinTable.name && r.to.table === mainTable.name)
-        );
-
-        if (rel) {
-          return `  LEFT JOIN ${joinTable.name} ON ${rel.from.table}.${rel.from.column} = ${rel.to.table}.${rel.to.column}`;
-        } else {
-          return `  -- LEFT JOIN ${joinTable.name} ON ${mainTable.name}.id = ${
-            joinTable.name
-          }.${mainTable.name.toLowerCase()}_id`;
-        }
-      })
-      .join("\n");
-
-    const allColumns = tables
-      .flatMap((t) => t.columns.map((col) => `${t.name}.${col.name}`))
-      .join(",\n  ");
-
-    return `-- Join query across selected tables\nSELECT\n  ${allColumns}\nFROM ${mainTable.name}\n${joins};`;
+  const generateQuery = () => {
+    generateAdvancedQuery();
   };
 
   const generateInsertQuery = (table: Table): string => {
@@ -261,6 +461,131 @@ export default function SQLQueryBuilder() {
     return `-- Insert into ${table.name}\nINSERT INTO ${table.name} (${columns})\nVALUES (${values});`;
   };
 
+  const generateUpdateQuery = (table: Table): string => {
+    const nonPrimaryColumns = table.columns.filter((col) => !col.isPrimaryKey);
+    const primaryKey = table.columns.find((col) => col.isPrimaryKey);
+
+    const setClause = nonPrimaryColumns
+      .map((col) => {
+        if (col.type.toLowerCase().includes("int")) return `${col.name} = 0`;
+        if (col.type.toLowerCase().includes("bool")) return `${col.name} = false`;
+        if (col.type.toLowerCase().includes("date")) return `${col.name} = '2025-01-01'`;
+        return `${col.name} = 'value'`;
+      })
+      .join(",\n  ");
+
+    return `-- Update ${table.name}\nUPDATE ${table.name}\nSET\n  ${setClause}\nWHERE ${primaryKey?.name || "id"} = 1;`;
+  };
+
+  const generateDeleteQuery = (table: Table): string => {
+    const primaryKey = table.columns.find((col) => col.isPrimaryKey);
+    return `-- Delete from ${table.name}\nDELETE FROM ${table.name}\nWHERE ${primaryKey?.name || "id"} = 1;`;
+  };
+
+  const generateCreateQuery = (table: Table): string => {
+    const columnDefs = table.columns
+      .map((col) => {
+        let def = `  ${col.name} ${col.type}`;
+        if (col.isPrimaryKey) def += " PRIMARY KEY";
+        return def;
+      })
+      .join(",\n");
+
+    return `-- Create table ${table.name}\nCREATE TABLE IF NOT EXISTS ${table.name} (\n${columnDefs}\n);`;
+  };
+
+  const uploadSchemaFile = async () => {
+    try {
+      const filePath = await window.electronAPI.selectFile();
+      if (!filePath) return;
+
+      const result = await window.electronAPI.readFile(filePath);
+      if (!result.success || !result.data) {
+        alert("Failed to read file: " + result.error);
+        return;
+      }
+
+      setIsDetecting(true);
+      const { parseSchemaFromSQL } = await import("../services/claude");
+      const parsed = await parseSchemaFromSQL(result.data);
+
+      const newSchema: DatabaseSchema = {
+        type: "SQL File",
+        source: filePath,
+        tables: parsed.tables,
+        relationships: parsed.relationships || [],
+      };
+
+      setSchemas([...schemas, newSchema]);
+      setSelectedSchema(newSchema);
+      visualizeSchema(newSchema);
+      setIsDetecting(false);
+    } catch (error: any) {
+      alert("Failed to parse schema: " + error.message);
+      setIsDetecting(false);
+    }
+  };
+
+  const generateWithAI = async () => {
+    if (!selectedSchema) {
+      alert("Please load a schema first");
+      return;
+    }
+
+    if (!isClaudeInitialized()) {
+      alert("Please set Claude API key in Settings");
+      return;
+    }
+
+    if (!aiPrompt.trim()) {
+      alert("Please enter a query description");
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const { generateSQLQuery } = await import("../services/claude");
+      const sql = await generateSQLQuery(aiPrompt, selectedSchema);
+      setGeneratedSQL(sql);
+      setOptimizationResult(null);
+    } catch (error: any) {
+      alert("Failed to generate SQL: " + error.message);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const optimizeQuery = async () => {
+    if (!generatedSQL.trim()) {
+      alert("Please generate a query first");
+      return;
+    }
+
+    if (!isClaudeInitialized()) {
+      alert("Please set Claude API key in Settings");
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const { optimizeSQLQuery } = await import("../services/claude");
+      const result = await optimizeSQLQuery(generatedSQL);
+      setOptimizationResult(result);
+      setGeneratedSQL(result.optimized);
+    } catch (error: any) {
+      alert("Failed to optimize query: " + error.message);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const copyToClipboard = () => {
+    if (generatedSQL) {
+      navigator.clipboard.writeText(generatedSQL);
+      alert("SQL copied to clipboard!");
+    }
+  };
+
   const downloadSQL = () => {
     if (!generatedSQL) return;
 
@@ -273,6 +598,93 @@ export default function SQLQueryBuilder() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const loadSampleSchema = (sampleKey: string) => {
+    const sample = SAMPLE_SCHEMAS[sampleKey];
+    if (sample) {
+      setSchemas([sample]);
+      setSelectedSchema(sample);
+      visualizeSchema(sample);
+      setSelectedTables(new Set());
+      setGeneratedSQL("");
+      setOptimizationResult(null);
+      // Reset advanced options
+      setSelectedColumns({});
+      setWhereConditions([]);
+      setGroupByColumns([]);
+      setHavingCondition("");
+      setOrderByColumns([]);
+      setLimitValue("");
+      setOffsetValue("");
+      setDistinctEnabled(false);
+    }
+  };
+
+  const toggleColumnSelection = (tableName: string, columnName: string) => {
+    setSelectedColumns(prev => {
+      const tableCols = prev[tableName] || [];
+      const newCols = tableCols.includes(columnName)
+        ? tableCols.filter(c => c !== columnName)
+        : [...tableCols, columnName];
+      return { ...prev, [tableName]: newCols };
+    });
+  };
+
+  const addWhereCondition = () => {
+    const tables = Array.from(selectedTables);
+    if (tables.length === 0 || !selectedSchema) return;
+    
+    const firstTable = selectedSchema.tables.find(t => t.name === tables[0]);
+    if (!firstTable || firstTable.columns.length === 0) return;
+
+    setWhereConditions(prev => [
+      ...prev,
+      {
+        table: firstTable.name,
+        column: firstTable.columns[0].name,
+        operator: "=",
+        value: "'value'"
+      }
+    ]);
+  };
+
+  const removeWhereCondition = (index: number) => {
+    setWhereConditions(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const addOrderBy = () => {
+    const tables = Array.from(selectedTables);
+    if (tables.length === 0 || !selectedSchema) return;
+    
+    const firstTable = selectedSchema.tables.find(t => t.name === tables[0]);
+    if (!firstTable || firstTable.columns.length === 0) return;
+
+    setOrderByColumns(prev => [
+      ...prev,
+      { table: firstTable.name, column: firstTable.columns[0].name, direction: "ASC" }
+    ]);
+  };
+
+  const removeOrderBy = (index: number) => {
+    setOrderByColumns(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const addGroupBy = () => {
+    const tables = Array.from(selectedTables);
+    if (tables.length === 0 || !selectedSchema) return;
+    
+    const firstTable = selectedSchema.tables.find(t => t.name === tables[0]);
+    if (!firstTable || firstTable.columns.length === 0) return;
+
+    setGroupByColumns(prev => [
+      ...prev,
+      { table: firstTable.name, column: firstTable.columns[0].name }
+    ]);
+  };
+
+  const removeGroupBy = (index: number) => {
+    setGroupByColumns(prev => prev.filter((_, i) => i !== index));
   };
 
   return (
@@ -289,6 +701,28 @@ export default function SQLQueryBuilder() {
           </div>
         </div>
         <div className="flex gap-2">
+          <select
+            onChange={(e) => {
+              if (e.target.value) loadSampleSchema(e.target.value);
+            }}
+            value=""
+            className="px-4 py-2 border-2 border-purple-300 bg-purple-50 text-purple-700 rounded-lg hover:bg-purple-100 font-medium cursor-pointer transition"
+            title="Load a sample schema to get started"
+          >
+            <option value="">📚 Load Sample Schema</option>
+            <option value="ecommerce">🛒 E-commerce (4 tables)</option>
+            <option value="blog">✍️ Blog System (3 tables)</option>
+            <option value="hr">👥 HR System (3 tables)</option>
+          </select>
+          <button
+            onClick={uploadSchemaFile}
+            disabled={isDetecting}
+            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 flex items-center gap-2"
+            title="Upload SQL schema file"
+          >
+            <Upload className="w-4 h-4" />
+            Upload Schema
+          </button>
           <button
             onClick={detectDatabasesInRepo}
             disabled={isDetecting || !repoPath}
@@ -380,11 +814,15 @@ export default function SQLQueryBuilder() {
           {/* Query Type */}
           <div className="mt-6 pt-4 border-t">
             <h3 className="text-sm font-semibold mb-2">Query Type</h3>
-            <div className="space-y-1">
-              {(["select", "join", "insert"] as const).map((type) => (
+            <div className="grid grid-cols-2 gap-2">
+              {(["select", "join", "insert", "update", "delete", "create"] as const).map((type) => (
                 <label
                   key={type}
-                  className="flex items-center gap-2 text-sm cursor-pointer"
+                  className={`flex items-center justify-center gap-2 text-sm cursor-pointer py-2 px-3 rounded-lg border transition ${
+                    queryType === type
+                      ? "bg-blue-500 text-white border-blue-500"
+                      : "bg-white hover:bg-gray-50 border-gray-300"
+                  }`}
                 >
                   <input
                     type="radio"
@@ -393,24 +831,343 @@ export default function SQLQueryBuilder() {
                     checked={queryType === type}
                     onChange={(e) =>
                       setQueryType(
-                        e.target.value as "select" | "join" | "insert"
+                        e.target.value as "select" | "join" | "insert" | "update" | "delete" | "create"
                       )
                     }
+                    className="hidden"
                   />
-                  <span className="capitalize">{type}</span>
+                  <span className="capitalize font-medium">{type}</span>
                 </label>
               ))}
             </div>
           </div>
 
+          {/* Advanced Query Options */}
+          {(queryType === "select" || queryType === "join") && selectedTables.size > 0 && (
+            <div className="mt-6 pt-4 border-t space-y-4">
+              <h3 className="text-sm font-semibold">Advanced Options</h3>
+
+              {/* Column Selection */}
+              <div>
+                <label className="flex items-center gap-2 text-xs font-medium text-gray-700 mb-2">
+                  <input
+                    type="checkbox"
+                    checked={distinctEnabled}
+                    onChange={(e) => setDistinctEnabled(e.target.checked)}
+                    className="rounded"
+                  />
+                  SELECT DISTINCT
+                </label>
+                <details className="border rounded-lg p-2">
+                  <summary className="text-xs font-medium cursor-pointer">Select Columns (leave empty for *)</summary>
+                  <div className="mt-2 space-y-2 max-h-32 overflow-auto">
+                    {Array.from(selectedTables).map(tableName => {
+                      const table = selectedSchema?.tables.find(t => t.name === tableName);
+                      return table ? (
+                        <div key={tableName} className="text-xs">
+                          <div className="font-medium text-gray-600">{tableName}:</div>
+                          <div className="pl-2 space-y-1">
+                            {table.columns.map(col => (
+                              <label key={col.name} className="flex items-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  checked={(selectedColumns[tableName] || []).includes(col.name)}
+                                  onChange={() => toggleColumnSelection(tableName, col.name)}
+                                  className="rounded w-3 h-3"
+                                />
+                                <span>{col.name}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null;
+                    })}
+                  </div>
+                </details>
+              </div>
+
+              {/* JOIN Type */}
+              {queryType === "join" && (
+                <div>
+                  <label className="text-xs font-medium text-gray-700 block mb-1">JOIN Type:</label>
+                  <select
+                    value={joinType}
+                    onChange={(e) => setJoinType(e.target.value as "INNER" | "LEFT" | "RIGHT" | "FULL")}
+                    className="w-full text-xs border rounded px-2 py-1"
+                  >
+                    <option value="INNER">INNER JOIN</option>
+                    <option value="LEFT">LEFT JOIN</option>
+                    <option value="RIGHT">RIGHT JOIN</option>
+                    <option value="FULL">FULL JOIN</option>
+                  </select>
+                </div>
+              )}
+
+              {/* WHERE Conditions */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-gray-700">WHERE Conditions:</label>
+                  <button
+                    onClick={addWhereCondition}
+                    className="text-xs text-blue-600 hover:text-blue-700"
+                  >
+                    + Add
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {whereConditions.map((cond, idx) => (
+                    <div key={idx} className="flex gap-1 text-xs">
+                      <select
+                        value={cond.table}
+                        onChange={(e) => {
+                          const newConds = [...whereConditions];
+                          newConds[idx].table = e.target.value;
+                          setWhereConditions(newConds);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {Array.from(selectedTables).map(t => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={cond.column}
+                        onChange={(e) => {
+                          const newConds = [...whereConditions];
+                          newConds[idx].column = e.target.value;
+                          setWhereConditions(newConds);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {selectedSchema?.tables.find(t => t.name === cond.table)?.columns.map(c => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={cond.operator}
+                        onChange={(e) => {
+                          const newConds = [...whereConditions];
+                          newConds[idx].operator = e.target.value;
+                          setWhereConditions(newConds);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs"
+                      >
+                        <option value="=">=</option>
+                        <option value="!=">!=</option>
+                        <option value=">">{'>'}</option>
+                        <option value="<">{'<'}</option>
+                        <option value=">=">{'≥'}</option>
+                        <option value="<=">{'≤'}</option>
+                        <option value="LIKE">LIKE</option>
+                        <option value="IN">IN</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={cond.value}
+                        onChange={(e) => {
+                          const newConds = [...whereConditions];
+                          newConds[idx].value = e.target.value;
+                          setWhereConditions(newConds);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      />
+                      <button
+                        onClick={() => removeWhereCondition(idx)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* GROUP BY */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-gray-700">GROUP BY:</label>
+                  <button
+                    onClick={addGroupBy}
+                    className="text-xs text-blue-600 hover:text-blue-700"
+                  >
+                    + Add
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {groupByColumns.map((gb, idx) => (
+                    <div key={idx} className="flex gap-1 text-xs">
+                      <select
+                        value={gb.table}
+                        onChange={(e) => {
+                          const newGB = [...groupByColumns];
+                          newGB[idx].table = e.target.value;
+                          setGroupByColumns(newGB);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {Array.from(selectedTables).map(t => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={gb.column}
+                        onChange={(e) => {
+                          const newGB = [...groupByColumns];
+                          newGB[idx].column = e.target.value;
+                          setGroupByColumns(newGB);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {selectedSchema?.tables.find(t => t.name === gb.table)?.columns.map(c => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => removeGroupBy(idx)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* HAVING */}
+              {groupByColumns.length > 0 && (
+                <div>
+                  <label className="text-xs font-medium text-gray-700 block mb-1">HAVING:</label>
+                  <input
+                    type="text"
+                    value={havingCondition}
+                    onChange={(e) => setHavingCondition(e.target.value)}
+                    placeholder="e.g., COUNT(*) > 5"
+                    className="w-full text-xs border rounded px-2 py-1"
+                  />
+                </div>
+              )}
+
+              {/* ORDER BY */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-medium text-gray-700">ORDER BY:</label>
+                  <button
+                    onClick={addOrderBy}
+                    className="text-xs text-blue-600 hover:text-blue-700"
+                  >
+                    + Add
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  {orderByColumns.map((ob, idx) => (
+                    <div key={idx} className="flex gap-1 text-xs">
+                      <select
+                        value={ob.table}
+                        onChange={(e) => {
+                          const newOB = [...orderByColumns];
+                          newOB[idx].table = e.target.value;
+                          setOrderByColumns(newOB);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {Array.from(selectedTables).map(t => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={ob.column}
+                        onChange={(e) => {
+                          const newOB = [...orderByColumns];
+                          newOB[idx].column = e.target.value;
+                          setOrderByColumns(newOB);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs flex-1"
+                      >
+                        {selectedSchema?.tables.find(t => t.name === ob.table)?.columns.map(c => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={ob.direction}
+                        onChange={(e) => {
+                          const newOB = [...orderByColumns];
+                          newOB[idx].direction = e.target.value as "ASC" | "DESC";
+                          setOrderByColumns(newOB);
+                        }}
+                        className="border rounded px-1 py-0.5 text-xs"
+                      >
+                        <option value="ASC">ASC</option>
+                        <option value="DESC">DESC</option>
+                      </select>
+                      <button
+                        onClick={() => removeOrderBy(idx)}
+                        className="text-red-600 hover:text-red-700"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* LIMIT and OFFSET */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-medium text-gray-700 block mb-1">LIMIT:</label>
+                  <input
+                    type="number"
+                    value={limitValue}
+                    onChange={(e) => setLimitValue(e.target.value)}
+                    placeholder="10"
+                    className="w-full text-xs border rounded px-2 py-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-700 block mb-1">OFFSET:</label>
+                  <input
+                    type="number"
+                    value={offsetValue}
+                    onChange={(e) => setOffsetValue(e.target.value)}
+                    placeholder="0"
+                    className="w-full text-xs border rounded px-2 py-1"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           <button
             onClick={generateQuery}
             disabled={selectedTables.size === 0}
-            className="w-full mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full mt-4 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 flex items-center justify-center gap-2 font-semibold"
           >
             <Play className="w-4 h-4" />
             Generate SQL
           </button>
+
+          {/* AI Query Generation */}
+          <div className="mt-6 pt-4 border-t">
+            <h3 className="text-sm font-semibold mb-2 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-purple-500" />
+              AI Query Builder
+            </h3>
+            <textarea
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Describe your query in plain English... e.g., 'Get all users who made purchases in the last 30 days'"
+              className="w-full text-sm border rounded-lg p-2 mb-2 min-h-[80px] focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none"
+              disabled={!selectedSchema || !isClaudeInitialized()}
+            />
+            <button
+              onClick={generateWithAI}
+              disabled={!selectedSchema || !aiPrompt.trim() || isGenerating || !isClaudeInitialized()}
+              className="w-full px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-lg hover:from-purple-700 hover:to-blue-700 disabled:opacity-50 flex items-center justify-center gap-2 font-medium shadow-md"
+              title={!isClaudeInitialized() ? "Set Claude API key in Settings" : undefined}
+            >
+              <Sparkles className="w-4 h-4" />
+              {isGenerating ? "Generating..." : "Generate with AI"}
+            </button>
+          </div>
         </div>
 
         {/* Center - Visual Canvas */}
@@ -455,25 +1212,69 @@ export default function SQLQueryBuilder() {
         {/* Right Panel - Generated SQL */}
         <div className="bg-white rounded-lg shadow-sm border p-4 flex flex-col">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold">Generated SQL</h2>
+            <h2 className="font-semibold flex items-center gap-2">
+              <FileText className="w-5 h-5 text-green-500" />
+              Generated SQL
+            </h2>
             {generatedSQL && (
-              <button
-                onClick={downloadSQL}
-                className="text-sm px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
-              >
-                <Download className="w-3 h-3" />
-                Download
-              </button>
+              <div className="flex gap-1">
+                <button
+                  onClick={copyToClipboard}
+                  className="text-sm px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
+                  title="Copy to clipboard"
+                >
+                  <Copy className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={downloadSQL}
+                  className="text-sm px-2 py-1 bg-gray-100 hover:bg-gray-200 rounded flex items-center gap-1"
+                  title="Download SQL file"
+                >
+                  <Download className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={optimizeQuery}
+                  disabled={isGenerating || !isClaudeInitialized()}
+                  className="text-sm px-2 py-1 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded flex items-center gap-1 disabled:opacity-50"
+                  title={!isClaudeInitialized() ? "Set Claude API key in Settings" : "Optimize with AI"}
+                >
+                  <Sparkles className="w-3 h-3" />
+                </button>
+                <button
+                  onClick={() => {setGeneratedSQL(""); setOptimizationResult(null);}}
+                  className="text-sm px-2 py-1 bg-red-100 hover:bg-red-200 text-red-700 rounded flex items-center gap-1"
+                  title="Clear query"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
             )}
           </div>
 
           {generatedSQL ? (
-            <pre className="flex-1 bg-gray-900 text-green-400 p-4 rounded-lg overflow-auto text-xs font-mono">
-              {generatedSQL}
-            </pre>
+            <>
+              <pre className="flex-1 bg-gray-900 text-green-400 p-4 rounded-lg overflow-auto text-xs font-mono mb-3">
+                {generatedSQL}
+              </pre>
+              
+              {/* Optimization Result */}
+              {optimizationResult && (
+                <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 mb-3">
+                  <h3 className="text-sm font-semibold text-purple-900 mb-2 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4" />
+                    AI Optimization
+                  </h3>
+                  <p className="text-xs text-purple-700">{optimizationResult.explanation}</p>
+                </div>
+              )}
+            </>
           ) : (
             <div className="flex-1 flex items-center justify-center text-gray-400 text-sm">
-              Select tables and click "Generate SQL"
+              <div className="text-center">
+                <FileText className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                <p>Select tables and generate SQL</p>
+                <p className="text-xs mt-1">or use AI Query Builder</p>
+              </div>
             </div>
           )}
 

@@ -925,3 +925,163 @@ Make it actionable and specific. CRITICAL: Your entire response must be valid JS
     throw new Error("AI returned invalid format. Please try again.");
   }
 }
+
+// SQL Query Generation
+export async function generateSQLQuery(
+  description: string,
+  schema: any
+): Promise<string> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const schemaInfo = schema.tables
+    .map(
+      (table: any) =>
+        `Table: ${table.name}\nColumns: ${table.columns.map((c: any) => `${c.name} (${c.type})`).join(", ")}`
+    )
+    .join("\n\n");
+
+  const relationships = schema.relationships
+    .map((rel: any) => `${rel.from.table}.${rel.from.column} -> ${rel.to.table}.${rel.to.column}`)
+    .join("\n");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 2048,
+    messages: [
+      {
+        role: "user",
+        content: `You are a SQL expert. Generate a SQL query based on this description.
+
+User Request: ${description}
+
+Database Schema:
+${schemaInfo}
+
+${relationships ? `Relationships:\n${relationships}` : ""}
+
+Rules:
+- Generate clean, optimized SQL
+- Use proper joins based on relationships
+- Add helpful comments
+- Include WHERE clauses if filtering is mentioned
+- Use appropriate SQL functions (COUNT, SUM, AVG, etc.) if aggregation is needed
+- Format the query nicely with proper indentation
+
+Return ONLY the SQL query, nothing else.`,
+      },
+    ],
+  });
+
+  return message.content[0].type === "text" ? message.content[0].text : "";
+}
+
+// Parse schema from SQL file
+export async function parseSchemaFromSQL(sqlContent: string): Promise<any> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 4096,
+    messages: [
+      {
+        role: "user",
+        content: `Parse this SQL schema and extract table definitions and relationships. Return a JSON object with this structure:
+{
+  "tables": [
+    {
+      "name": "table_name",
+      "columns": [
+        {"name": "column_name", "type": "data_type", "isPrimaryKey": boolean, "isForeignKey": boolean}
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": {"table": "table1", "column": "col1"},
+      "to": {"table": "table2", "column": "col2"},
+      "type": "one-to-many"
+    }
+  ]
+}
+
+SQL Schema:
+${sqlContent}
+
+Return ONLY the JSON object, no explanations.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "{}";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBrace = cleanedResponse.indexOf("{");
+  const lastBrace = cleanedResponse.lastIndexOf("}");
+
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleanedResponse = cleanedResponse.substring(firstBrace, lastBrace + 1);
+  }
+
+  try {
+    return JSON.parse(cleanedResponse);
+  } catch (error) {
+    console.error("Failed to parse schema:", cleanedResponse);
+    throw new Error("Failed to parse SQL schema. Please check the format.");
+  }
+}
+
+// Optimize SQL query
+export async function optimizeSQLQuery(query: string): Promise<{ optimized: string; explanation: string }> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 2048,
+    messages: [
+      {
+        role: "user",
+        content: `Analyze and optimize this SQL query. Provide the optimized version and explain what was improved.
+
+Original Query:
+${query}
+
+Return a JSON object:
+{
+  "optimized": "optimized SQL query here",
+  "explanation": "What was optimized and why"
+}
+
+Return ONLY the JSON object.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "{}";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBrace = cleanedResponse.indexOf("{");
+  const lastBrace = cleanedResponse.lastIndexOf("}");
+
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleanedResponse = cleanedResponse.substring(firstBrace, lastBrace + 1);
+  }
+
+  try {
+    return JSON.parse(cleanedResponse);
+  } catch (error) {
+    console.error("Failed to parse optimization:", cleanedResponse);
+    throw new Error("Failed to optimize query. Please try again.");
+  }
+}
