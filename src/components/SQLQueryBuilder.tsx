@@ -9,6 +9,7 @@ import {
   Upload,
   Sparkles,
   FileText,
+  AlertCircle,
   Trash2,
   Copy,
 } from "lucide-react";
@@ -239,6 +240,8 @@ export default function SQLQueryBuilder() {
   const [offsetValue, setOffsetValue] = useState("");
   const [distinctEnabled, setDistinctEnabled] = useState(false);
   const [joinType, setJoinType] = useState<"INNER" | "LEFT" | "RIGHT" | "FULL">("INNER");
+  const [customPath, setCustomPath] = useState("");
+  const [showCustomPathInput, setShowCustomPathInput] = useState(false);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
@@ -256,25 +259,66 @@ export default function SQLQueryBuilder() {
 
   const detectDatabasesInRepo = async () => {
     if (!repoPath) {
-      alert("Please select a repository in Git Manager first");
       return;
     }
 
     setIsDetecting(true);
+    // Reset previous data
+    setSchemas([]);
+    setSelectedSchema(null);
+    setSelectedTables(new Set());
+    setGeneratedSQL("");
+    
     try {
       const detected = await detectDatabases(repoPath);
-      setSchemas(detected);
-
+      
       if (detected.length > 0) {
+        setSchemas(detected);
         setSelectedSchema(detected[0]);
         visualizeSchema(detected[0]);
       } else {
-        alert(
-          "No database schemas found. Looking for: Prisma, Knex, TypeORM, SQL files, Sequelize."
-        );
+        // No schemas found
+        setSchemas([]);
       }
     } catch (error: any) {
-      alert("Failed to detect databases: " + error.message);
+      console.error("Schema detection error:", error);
+      setSchemas([]);
+    } finally {
+      setIsDetecting(false);
+    }
+  };
+
+  const detectFromCustomPath = async () => {
+    if (!customPath.trim()) {
+      alert("Please enter a valid path");
+      return;
+    }
+
+    setIsDetecting(true);
+    // Reset previous data
+    setSchemas([]);
+    setSelectedSchema(null);
+    setSelectedTables(new Set());
+    setGeneratedSQL("");
+    
+    try {
+      // Use aggressive mode for custom paths - tries all parsers on any file
+      const detected = await detectDatabases(customPath.trim(), true);
+      
+      if (detected.length > 0) {
+        setSchemas(detected);
+        setSelectedSchema(detected[0]);
+        visualizeSchema(detected[0]);
+        const totalTables = detected.reduce((sum, s) => sum + s.tables.length, 0);
+        alert(`✅ Successfully detected ${detected.length} schema(s) with ${totalTables} table(s) from custom path`);
+      } else {
+        setSchemas([]);
+        alert("❌ Could not parse any database schemas from the specified path.\n\nTried all parsers: Mongoose (MongoDB), Sequelize, TypeORM, Prisma, SQL.\n\nPlease ensure the files contain valid model/schema definitions.");
+      }
+    } catch (error: any) {
+      console.error("Custom path detection error:", error);
+      alert("❌ Error reading from custom path: " + error.message);
+      setSchemas([]);
     } finally {
       setIsDetecting(false);
     }
@@ -733,20 +777,78 @@ export default function SQLQueryBuilder() {
             />
             {isDetecting ? "Detecting..." : "Detect Schema"}
           </button>
+          <button
+            onClick={() => setShowCustomPathInput(!showCustomPathInput)}
+            className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 flex items-center gap-2"
+            title="Detect from custom folder/file path"
+          >
+            <FileText className="w-4 h-4" />
+            Custom Path
+          </button>
         </div>
       </div>
 
-      {/* Schema Status */}
-      {schemas.length > 0 && (
+      {/* Custom Path Input */}
+      {showCustomPathInput && (
+        <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 mb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex-1">
+              <label className="text-sm font-medium text-purple-900 mb-2 block">
+                Custom Folder or File Path
+              </label>
+              <input
+                type="text"
+                value={customPath}
+                onChange={(e) => setCustomPath(e.target.value)}
+                placeholder="e.g., C:\path\to\models or C:\path\to\user.model.js"
+                className="w-full px-3 py-2 border border-purple-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+              <p className="text-xs text-purple-700 mt-1">
+                💡 Any file extension accepted - will try all parsers (Mongoose, Sequelize, TypeORM, Prisma, SQL)
+              </p>
+            </div>
+            <button
+              onClick={detectFromCustomPath}
+              disabled={isDetecting || !customPath.trim()}
+              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${isDetecting ? "animate-spin" : ""}`}
+              />
+              Detect
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-Detection Status Banner */}
+      {isDetecting && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+          <div className="flex items-center gap-3">
+            <RefreshCw className="w-5 h-5 text-blue-600 animate-spin" />
+            <div className="flex-1">
+              <div className="text-sm font-medium text-blue-900">
+                🔍 Scanning repository for database schemas...
+              </div>
+              <div className="text-xs text-blue-700 mt-1">
+                Looking for Mongoose, Prisma, TypeORM, Sequelize (.model.js), and SQL files in: {customPath || repoPath}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Schema Status - Success */}
+      {!isDetecting && schemas.length > 0 && (
         <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
           <div className="flex items-center gap-3">
             <Database className="w-5 h-5 text-green-600" />
             <div className="flex-1">
               <div className="text-sm font-medium text-green-900">
-                {schemas.length} schema(s) detected
+                ✅ Found {schemas.length} schema{schemas.length > 1 ? 's' : ''} ({selectedSchema?.tables.length || 0} table{selectedSchema?.tables.length !== 1 ? 's' : ''})
               </div>
               <div className="text-xs text-green-700">
-                {selectedSchema?.source}
+                {selectedSchema?.source} • {selectedSchema?.type}
               </div>
             </div>
             {schemas.length > 1 && (
@@ -770,6 +872,25 @@ export default function SQLQueryBuilder() {
         </div>
       )}
 
+      {/* No Schemas Found - Empty State */}
+      {!isDetecting && schemas.length === 0 && repoPath && (
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-yellow-600" />
+            <div className="flex-1">
+              <div className="text-sm font-medium text-yellow-900">
+                No database schemas found in repository
+              </div>
+              <div className="text-xs text-yellow-700 mt-1">
+                Searched for: Mongoose models, Prisma schema, TypeORM entities, Sequelize models (.model.js), SQL files
+                <br />
+                💡 Try: Use "Custom Path" button to specify a folder/file, upload a schema, or load a sample
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 grid grid-cols-4 gap-4">
         {/* Left Panel - Tables List */}
         <div className="bg-white rounded-lg shadow-sm border p-4 overflow-auto">
@@ -779,7 +900,7 @@ export default function SQLQueryBuilder() {
 
           {!selectedSchema ? (
             <p className="text-sm text-gray-500">
-              Click "Detect Schema" to begin
+              {repoPath ? "Click 'Detect Schema' or load a sample to begin" : "Select a repository in Git Manager first"}
             </p>
           ) : (
             <div className="space-y-2">

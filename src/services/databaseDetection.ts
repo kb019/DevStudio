@@ -53,7 +53,8 @@ export interface Index {
  * Detect databases in a repository
  */
 export async function detectDatabases(
-  repoPath: string
+  repoPath: string,
+  aggressive: boolean = false
 ): Promise<DatabaseSchema[]> {
   const schemas: DatabaseSchema[] = [];
 
@@ -77,7 +78,126 @@ export async function detectDatabases(
   const sequelizeSchema = await detectSequelize(repoPath);
   if (sequelizeSchema) schemas.push(sequelizeSchema);
 
+  // If aggressive mode (custom path), try to parse all files regardless of extension
+  if (aggressive) {
+    const aggressiveSchemas = await detectAggressively(repoPath);
+    schemas.push(...aggressiveSchemas);
+  }
+
   return schemas;
+}
+
+/**
+ * Aggressive detection - tries to parse any file in the path
+ */
+async function detectAggressively(
+  path: string
+): Promise<DatabaseSchema[]> {
+  const schemas: DatabaseSchema[] = [];
+
+  try {
+    // Check if it's a single file
+    const fileContent = await window.electronAPI.readFile(path);
+    if (fileContent.success && fileContent.data) {
+      // Try all parsers on this single file
+      const parsed = tryAllParsers(fileContent.data, path);
+      if (parsed) schemas.push(parsed);
+      return schemas;
+    }
+  } catch (error) {
+    // Not a file, try as directory
+  }
+
+  try {
+    // List all files in directory
+    const result = await window.electronAPI.listFiles(path);
+    if (!result.success || !result.data) return schemas;
+
+    // Try to parse each file with all parsers
+    for (const file of result.data) {
+      // Skip node_modules and other common exclude patterns
+      if (file.includes('node_modules') || file.includes('.git')) continue;
+      
+      const fileContent = await window.electronAPI.readFile(file);
+      if (fileContent.success && fileContent.data) {
+        const parsed = tryAllParsers(fileContent.data, file);
+        if (parsed) {
+          // Check if not already added
+          if (!schemas.some(s => s.source === parsed.source)) {
+            schemas.push(parsed);
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.error("Aggressive detection error:", error);
+  }
+
+  return schemas;
+}
+
+/**
+ * Try all available parsers on file content
+ */
+function tryAllParsers(content: string, filePath: string): DatabaseSchema | null {
+  // Try Mongoose parser first (for MongoDB)
+  if (content.includes('mongoose.Schema') || content.includes('mongoose.model')) {
+    const mongooseTable = parseMongooseModel(content);
+    if (mongooseTable) {
+      return {
+        type: "mongodb",
+        tables: [mongooseTable],
+        relationships: [],
+        source: filePath,
+      };
+    }
+  }
+
+  // Try Sequelize parser
+  const sequelizeTable = parseSequelizeModel(content);
+  if (sequelizeTable) {
+    return {
+      type: "postgresql",
+      tables: [sequelizeTable],
+      relationships: [],
+      source: filePath,
+    };
+  }
+
+  // Try TypeORM parser
+  const typeormTable = parseTypeORMEntity(content);
+  if (typeormTable) {
+    return {
+      type: "postgresql",
+      tables: [typeormTable],
+      relationships: [],
+      source: filePath,
+    };
+  }
+
+  // Try SQL parser
+  const sqlSchema = parseSQLSchema(content);
+  if (sqlSchema.tables.length > 0) {
+    return {
+      ...sqlSchema,
+      type: detectSQLType(content),
+      source: filePath,
+    };
+  }
+
+  // Try Prisma parser
+  if (content.includes('model ') && content.includes('{')) {
+    const prismaSchema = parsePrismaSchema(content);
+    if (prismaSchema.tables.length > 0) {
+      return {
+        ...prismaSchema,
+        type: "prisma",
+        source: filePath,
+      };
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -422,7 +542,10 @@ async function detectSequelize(
     if (!result.success || !result.data) return null;
 
     const modelFiles = result.data.filter(
-      (f) => f.includes("/models/") && (f.endsWith(".js") || f.endsWith(".ts"))
+      (f) => 
+        (f.includes("/models/") || f.includes("\\models\\") || 
+         f.endsWith(".model.js") || f.endsWith(".model.ts")) && 
+        (f.endsWith(".js") || f.endsWith(".ts"))
     );
 
     if (modelFiles.length === 0) return null;
@@ -453,34 +576,191 @@ async function detectSequelize(
  * Parse Sequelize model
  */
 function parseSequelizeModel(content: string): Table | null {
-  // Look for sequelize.define
-  const defineMatch = content.match(/sequelize\.define\(['"](\w+)['"]/);
-  if (!defineMatch) return null;
+  // Look for sequelize.define or Model.init patterns
+  let tableName: string | null = null;
+  let defineMatch = content.match(/sequelize\.define\(['"](\w+)['"]/);
+  
+  if (defineMatch) {
+    tableName = defineMatch[1];
+  } else {
+    // Try to extract from class name or file-based pattern
+    const classMatch = content.match(/class\s+(\w+)\s+extends/);
+    if (classMatch) {
+      tableName = classMatch[1];
+    } else {
+      // Try to get from Model.init tableName option
+      const tableNameMatch = content.match(/tableName:\s*['"](\w+)['"]/);
+      if (tableNameMatch) {
+        tableName = tableNameMatch[1];
+      }
+    }
+  }
 
-  const tableName = defineMatch[1];
+  if (!tableName) return null;
+
   const columns: Column[] = [];
 
-  // Extract field definitions
-  const fieldsMatch = content.match(/define\([^,]+,\s*{([^}]+)}/);
-  if (!fieldsMatch) return null;
+  // Extract field definitions - try multiple patterns
+  let fieldsMatch = content.match(/define\([^,]+,\s*{([^}]+)}/s);
+  if (!fieldsMatch) {
+    fieldsMatch = content.match(/init\(\s*{([^}]+)}/s);
+  }
+  if (!fieldsMatch) {
+    // Try to extract from schema object
+    fieldsMatch = content.match(/schema\s*[=:]\s*{([^}]+)}/s);
+  }
 
-  // Simple parsing - this could be more sophisticated
-  const fieldLines = fieldsMatch[1].split("\n").filter((l) => l.includes(":"));
+  if (fieldsMatch) {
+    // Parse field definitions
+    const fieldContent = fieldsMatch[1];
+    
+    // Match field definitions: fieldName: { type: DataTypes.STRING, ... }
+    const fieldPattern = /(\w+)\s*:\s*{([^}]+)}/g;
+    let match;
+    
+    while ((match = fieldPattern.exec(fieldContent)) !== null) {
+      const fieldName = match[1];
+      const fieldProps = match[2];
+      
+      // Skip if not a column definition (like timestamps, etc.)
+      if (!fieldProps.includes('type') && !fieldProps.includes('Type')) continue;
+      
+      const typeMatch = fieldProps.match(/[tT]ype:\s*(?:DataTypes\.|Sequelize\.)?(\w+)/);
+      if (typeMatch) {
+        columns.push({
+          name: fieldName,
+          type: typeMatch[1],
+          nullable: !fieldProps.includes("allowNull: false") && !fieldProps.includes("allowNull:false"),
+          isPrimaryKey: fieldProps.includes("primaryKey: true") || fieldProps.includes("primaryKey:true"),
+          isForeignKey: fieldProps.includes("references:") || fieldProps.includes("references :"),
+        });
+      }
+    }
+  }
 
-  for (const line of fieldLines) {
-    const nameMatch = line.match(/(\w+):/);
-    const typeMatch = line.match(/type:\s*DataTypes\.(\w+)/);
+  // If no columns found, return null
+  if (columns.length === 0) return null;
 
-    if (nameMatch && typeMatch) {
+  return { name: tableName, columns };
+}
+
+/**
+ * Parse Mongoose model
+ */
+function parseMongooseModel(content: string): Table | null {
+  // Extract model name from mongoose.model() call
+  let tableName: string | null = null;
+  
+  // Try: mongoose.model("ModelName", schema)
+  let modelMatch = content.match(/mongoose\.model\(\s*['"](\w+)['"]/);
+  if (modelMatch) {
+    tableName = modelMatch[1];
+  }
+  
+  // Try: export const ModelName = mongoose.model(...)
+  if (!tableName) {
+    const exportMatch = content.match(/export\s+(?:const|let|var)\s+(\w+)\s*=\s*mongoose\.model/);
+    if (exportMatch) {
+      tableName = exportMatch[1];
+    }
+  }
+
+  if (!tableName) return null;
+
+  const columns: Column[] = [];
+
+  // Extract schema definition
+  // Pattern: new mongoose.Schema({ ... })
+  const schemaMatch = content.match(/new\s+mongoose\.Schema\s*\(\s*{([^}]+)}/s);
+  if (!schemaMatch) return null;
+
+  const schemaContent = schemaMatch[1];
+
+  // Parse fields from schema
+  // Pattern: fieldName: { type: String, required: true, ... }
+  const fieldPattern = /(\w+)\s*:\s*{([^}]+)}/g;
+  let match;
+
+  while ((match = fieldPattern.exec(schemaContent)) !== null) {
+    const fieldName = match[1];
+    const fieldProps = match[2];
+
+    // Extract type
+    const typeMatch = fieldProps.match(/type:\s*(\w+)/);
+    if (!typeMatch) continue;
+
+    const mongoType = typeMatch[1];
+    
+    // Map MongoDB types to SQL-like types for display
+    const sqlType = mapMongoTypeToSQL(mongoType);
+
+    // Check constraints
+    const isRequired = fieldProps.includes('required: true') || fieldProps.includes('required:true');
+    const isPrimary = fieldName === '_id' || fieldName === 'id';
+
+    columns.push({
+      name: fieldName,
+      type: sqlType,
+      nullable: !isRequired,
+      isPrimaryKey: isPrimary,
+      isForeignKey: false,
+    });
+  }
+
+  // Add default MongoDB _id field if not present
+  if (!columns.some(c => c.name === '_id')) {
+    columns.unshift({
+      name: '_id',
+      type: 'ObjectId',
+      nullable: false,
+      isPrimaryKey: true,
+      isForeignKey: false,
+    });
+  }
+
+  // Add timestamps fields if enabled
+  if (content.includes('timestamps: true') || content.includes('timestamps:true')) {
+    if (!columns.some(c => c.name === 'createdAt')) {
       columns.push({
-        name: nameMatch[1],
-        type: typeMatch[1],
-        nullable: !line.includes("allowNull: false"),
-        isPrimaryKey: line.includes("primaryKey: true"),
+        name: 'createdAt',
+        type: 'Date',
+        nullable: false,
+        isPrimaryKey: false,
+        isForeignKey: false,
+      });
+    }
+    if (!columns.some(c => c.name === 'updatedAt')) {
+      columns.push({
+        name: 'updatedAt',
+        type: 'Date',
+        nullable: false,
+        isPrimaryKey: false,
         isForeignKey: false,
       });
     }
   }
 
+  if (columns.length === 0) return null;
+
   return { name: tableName, columns };
+}
+
+/**
+ * Map MongoDB types to SQL-like types for display
+ */
+function mapMongoTypeToSQL(mongoType: string): string {
+  const typeMap: Record<string, string> = {
+    'String': 'VARCHAR(255)',
+    'Number': 'INTEGER',
+    'Boolean': 'BOOLEAN',
+    'Date': 'TIMESTAMP',
+    'ObjectId': 'ObjectId',
+    'Array': 'JSON',
+    'Object': 'JSON',
+    'Mixed': 'JSON',
+    'Buffer': 'BYTEA',
+    'Decimal128': 'DECIMAL',
+  };
+  
+  return typeMap[mongoType] || mongoType;
 }
