@@ -11,8 +11,7 @@ interface SettingsState {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      apiKey:
-        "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",
+      apiKey: "",
       repoPath: "",
       setApiKey: (key) => set({ apiKey: key }),
       setRepoPath: (path) => set({ repoPath: path }),
