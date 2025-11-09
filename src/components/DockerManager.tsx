@@ -1,393 +1,581 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Container,
-  Play,
-  Square,
+  Plus,
   Trash2,
-  RefreshCw,
-  Eye,
-  BarChart3,
+  Download,
+  Copy,
+  X,
 } from "lucide-react";
-import type { DockerContainer, DockerImage, DockerStats } from "../types";
-import { analyzeDockerLogs } from "../services/claude";
+
+interface EnvVar {
+  key: string;
+  value: string;
+}
+
+interface Port {
+  host: string;
+  container: string;
+}
+
+interface Volume {
+  host: string;
+  container: string;
+}
+
+interface Service {
+  id: string;
+  name: string;
+  image: string;
+  ports: Port[];
+  environment: EnvVar[];
+  volumes: Volume[];
+  networks: string[];
+  restart: string;
+  depends_on: string[];
+}
 
 export default function DockerManager() {
-  const [containers, setContainers] = useState<DockerContainer[]>([]);
-  const [images, setImages] = useState<DockerImage[]>([]);
-  const [selectedContainer, setSelectedContainer] =
-    useState<DockerContainer | null>(null);
-  const [logs, setLogs] = useState("");
-  const [analysis, setAnalysis] = useState("");
-  const [stats, setStats] = useState<DockerStats | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<"containers" | "images">(
-    "containers"
-  );
+  const [services, setServices] = useState<Service[]>([]);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const [networks, setNetworks] = useState<string[]>(["default"]);
+  const [newNetworkName, setNewNetworkName] = useState("");
 
-  const loadContainers = async () => {
-    setIsLoading(true);
-    const result = await window.electronAPI.dockerListContainers(showAll);
-    if (result.success && result.data) {
-      setContainers(result.data);
-    } else {
-      alert("Error loading containers: " + result.error);
-    }
-    setIsLoading(false);
+  const addService = () => {
+    const newService: Service = {
+      id: Date.now().toString(),
+      name: `service_${services.length + 1}`,
+      image: "",
+      ports: [],
+      environment: [],
+      volumes: [],
+      networks: ["default"],
+      restart: "unless-stopped",
+      depends_on: [],
+    };
+    setServices([...services, newService]);
+    setSelectedServiceId(newService.id);
   };
 
-  const loadImages = async () => {
-    const result = await window.electronAPI.dockerListImages();
-    if (result.success && result.data) {
-      setImages(result.data);
+  const removeService = (id: string) => {
+    setServices(services.filter(s => s.id !== id));
+    if (selectedServiceId === id) {
+      setSelectedServiceId(null);
     }
   };
 
-  const startContainer = async (id: string) => {
-    const result = await window.electronAPI.dockerStartContainer(id);
-    if (result.success) {
-      loadContainers();
-    } else {
-      alert("Error starting container: " + result.error);
+  const updateService = (id: string, updates: Partial<Service>) => {
+    setServices(services.map(s => s.id === id ? { ...s, ...updates } : s));
+  };
+
+  const selectedService = services.find(s => s.id === selectedServiceId);
+
+  const addPort = () => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      ports: [...selectedService.ports, { host: "", container: "" }]
+    });
+  };
+
+  const updatePort = (index: number, field: 'host' | 'container', value: string) => {
+    if (!selectedService) return;
+    const newPorts = [...selectedService.ports];
+    newPorts[index][field] = value;
+    updateService(selectedService.id, { ports: newPorts });
+  };
+
+  const removePort = (index: number) => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      ports: selectedService.ports.filter((_, i) => i !== index)
+    });
+  };
+
+  const addEnvVar = () => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      environment: [...selectedService.environment, { key: "", value: "" }]
+    });
+  };
+
+  const updateEnvVar = (index: number, field: 'key' | 'value', value: string) => {
+    if (!selectedService) return;
+    const newEnv = [...selectedService.environment];
+    newEnv[index][field] = value;
+    updateService(selectedService.id, { environment: newEnv });
+  };
+
+  const removeEnvVar = (index: number) => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      environment: selectedService.environment.filter((_, i) => i !== index)
+    });
+  };
+
+  const addVolume = () => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      volumes: [...selectedService.volumes, { host: "", container: "" }]
+    });
+  };
+
+  const updateVolume = (index: number, field: 'host' | 'container', value: string) => {
+    if (!selectedService) return;
+    const newVolumes = [...selectedService.volumes];
+    newVolumes[index][field] = value;
+    updateService(selectedService.id, { volumes: newVolumes });
+  };
+
+  const removeVolume = (index: number) => {
+    if (!selectedService) return;
+    updateService(selectedService.id, {
+      volumes: selectedService.volumes.filter((_, i) => i !== index)
+    });
+  };
+
+  const addNetwork = () => {
+    if (newNetworkName && !networks.includes(newNetworkName)) {
+      setNetworks([...networks, newNetworkName]);
+      setNewNetworkName("");
     }
   };
 
-  const stopContainer = async (id: string) => {
-    const result = await window.electronAPI.dockerStopContainer(id);
-    if (result.success) {
-      loadContainers();
-    } else {
-      alert("Error stopping container: " + result.error);
-    }
-  };
+  const generateDockerCompose = () => {
+    const compose: any = {
+      version: '3.8',
+      services: {},
+    };
 
-  const removeContainer = async (id: string) => {
-    if (!confirm("Are you sure you want to remove this container?")) return;
+    services.forEach(service => {
+      const serviceConfig: any = {
+        image: service.image || 'nginx:latest',
+      };
 
-    const result = await window.electronAPI.dockerRemoveContainer(id);
-    if (result.success) {
-      loadContainers();
-      if (selectedContainer?.Id === id) {
-        setSelectedContainer(null);
+      if (service.ports.length > 0) {
+        serviceConfig.ports = service.ports
+          .filter(p => p.host && p.container)
+          .map(p => `${p.host}:${p.container}`);
       }
-    } else {
-      alert("Error removing container: " + result.error);
+
+      if (service.environment.length > 0) {
+        serviceConfig.environment = {};
+        service.environment
+          .filter(e => e.key)
+          .forEach(e => {
+            serviceConfig.environment[e.key] = e.value;
+          });
+      }
+
+      if (service.volumes.length > 0) {
+        serviceConfig.volumes = service.volumes
+          .filter(v => v.host && v.container)
+          .map(v => `${v.host}:${v.container}`);
+      }
+
+      if (service.networks.length > 0) {
+        serviceConfig.networks = service.networks;
+      }
+
+      if (service.restart) {
+        serviceConfig.restart = service.restart;
+      }
+
+      if (service.depends_on.length > 0) {
+        serviceConfig.depends_on = service.depends_on;
+      }
+
+      compose.services[service.name] = serviceConfig;
+    });
+
+    if (networks.length > 1 || !networks.includes('default')) {
+      compose.networks = {};
+      networks.forEach(network => {
+        if (network !== 'default') {
+          compose.networks[network] = { driver: 'bridge' };
+        }
+      });
     }
+
+    return compose;
   };
 
-  const viewLogs = async (container: DockerContainer) => {
-    setSelectedContainer(container);
-    const result = await window.electronAPI.dockerContainerLogs(container.Id);
-    if (result.success && result.data) {
-      setLogs(result.data);
-    }
+  const getYamlString = () => {
+    const compose = generateDockerCompose();
+    
+    const toYaml = (obj: any, indent = 0): string => {
+      const spaces = '  '.repeat(indent);
+      let yaml = '';
+
+      for (const [key, value] of Object.entries(obj)) {
+        if (value === null || value === undefined) continue;
+
+        if (Array.isArray(value)) {
+          if (value.length === 0) continue;
+          yaml += `${spaces}${key}:\n`;
+          value.forEach(item => {
+            if (typeof item === 'object') {
+              yaml += `${spaces}  - ${toYaml(item, indent + 2).trim()}\n`;
+            } else {
+              yaml += `${spaces}  - ${item}\n`;
+            }
+          });
+        } else if (typeof value === 'object') {
+          yaml += `${spaces}${key}:\n`;
+          yaml += toYaml(value, indent + 1);
+        } else {
+          yaml += `${spaces}${key}: ${value}\n`;
+        }
+      }
+
+      return yaml;
+    };
+
+    return toYaml(compose);
   };
 
-  const analyzeLogs = async () => {
-    if (!logs) return;
-
-    setIsLoading(true);
-    try {
-      const result = await analyzeDockerLogs(logs);
-      setAnalysis(result);
-    } catch (error: any) {
-      alert("Error analyzing logs: " + error.message);
-    }
-    setIsLoading(false);
+  const downloadCompose = () => {
+    const yaml = getYamlString();
+    const blob = new Blob([yaml], { type: 'text/yaml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'docker-compose.yml';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
-  const viewStats = async (container: DockerContainer) => {
-    setSelectedContainer(container);
-    const result = await window.electronAPI.dockerContainerStats(container.Id);
-    if (result.success && result.data) {
-      setStats(result.data);
-    }
-  };
-
-  useEffect(() => {
-    loadContainers();
-    loadImages();
-  }, [showAll]);
-
-  const formatBytes = (bytes: number) => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
-
-  const calculateCPUPercent = (stats: DockerStats) => {
-    const cpuDelta = stats.cpu_stats.cpu_usage.total_usage;
-    const systemDelta = stats.cpu_stats.system_cpu_usage;
-    if (systemDelta > 0) {
-      return ((cpuDelta / systemDelta) * 100).toFixed(2);
-    }
-    return "0.00";
-  };
-
-  const calculateMemoryPercent = (stats: DockerStats) => {
-    return (
-      (stats.memory_stats.usage / stats.memory_stats.limit) *
-      100
-    ).toFixed(2);
+  const copyToClipboard = () => {
+    const yaml = getYamlString();
+    navigator.clipboard.writeText(yaml);
+    alert('Copied to clipboard!');
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-6 max-w-7xl mx-auto h-full flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <Container className="w-8 h-8 text-blue-500" />
-          <h1 className="text-2xl font-bold">Docker Manager</h1>
+          <h1 className="text-2xl font-bold">Docker Compose Builder</h1>
         </div>
         <div className="flex gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={showAll}
-              onChange={(e) => setShowAll(e.target.checked)}
-              className="w-4 h-4"
-            />
-            Show all containers
-          </label>
           <button
-            onClick={loadContainers}
-            disabled={isLoading}
-            className="p-2 hover:bg-gray-100 rounded-lg transition"
+            onClick={copyToClipboard}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition"
+            disabled={services.length === 0}
           >
-            <RefreshCw
-              className={`w-5 h-5 ${isLoading ? "animate-spin" : ""}`}
-            />
+            <Copy className="w-4 h-4" />
+            Copy
+          </button>
+          <button
+            onClick={downloadCompose}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+            disabled={services.length === 0}
+          >
+            <Download className="w-4 h-4" />
+            Download
           </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2 mb-4 border-b">
-        <button
-          onClick={() => setActiveTab("containers")}
-          className={`px-4 py-2 font-medium transition ${
-            activeTab === "containers"
-              ? "border-b-2 border-blue-500 text-blue-600"
-              : "text-gray-600"
-          }`}
-        >
-          Containers ({containers.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("images")}
-          className={`px-4 py-2 font-medium transition ${
-            activeTab === "images"
-              ? "border-b-2 border-blue-500 text-blue-600"
-              : "text-gray-600"
-          }`}
-        >
-          Images ({images.length})
-        </button>
-      </div>
+      <div className="grid grid-cols-3 gap-6 flex-1 overflow-hidden">
+        {/* Left Panel - Services List */}
+        <div className="bg-white rounded-lg shadow-sm border p-4 flex flex-col">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold">Services</h2>
+            <button
+              onClick={addService}
+              className="p-1.5 bg-blue-500 text-white rounded hover:bg-blue-600 transition"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </div>
 
-      <div className="grid grid-cols-2 gap-6">
-        {/* Left Panel - List */}
-        <div className="bg-white rounded-lg shadow-sm border p-4">
-          {activeTab === "containers" ? (
-            <>
-              <h2 className="font-semibold mb-3">Containers</h2>
-              {containers.length === 0 ? (
-                <p className="text-gray-500 text-sm">No containers found</p>
-              ) : (
-                <div className="space-y-2">
-                  {containers.map((container) => (
-                    <div
-                      key={container.Id}
-                      className={`p-3 border rounded-lg hover:bg-gray-50 cursor-pointer transition ${
-                        selectedContainer?.Id === container.Id
-                          ? "bg-blue-50 border-blue-300"
-                          : ""
-                      }`}
-                      onClick={() => setSelectedContainer(container)}
+          <div className="space-y-2 overflow-auto flex-1">
+            {services.length === 0 ? (
+              <p className="text-gray-500 text-sm text-center mt-8">
+                Click + to add a service
+              </p>
+            ) : (
+              services.map(service => (
+                <div
+                  key={service.id}
+                  className={`p-3 border rounded-lg cursor-pointer transition ${
+                    selectedServiceId === service.id
+                      ? "bg-blue-50 border-blue-300"
+                      : "hover:bg-gray-50"
+                  }`}
+                  onClick={() => setSelectedServiceId(service.id)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1 min-w-0">
+                      <div className="font-medium text-sm truncate">
+                        {service.name}
+                      </div>
+                      <div className="text-xs text-gray-500 truncate">
+                        {service.image || "No image set"}
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeService(service.id);
+                      }}
+                      className="p-1 hover:bg-red-100 rounded transition"
                     >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex-1">
-                          <div className="font-medium text-sm">
-                            {container.Names[0]?.replace("/", "")}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            {container.Image}
-                          </div>
-                        </div>
-                        <span
-                          className={`text-xs px-2 py-1 rounded ${
-                            container.State === "running"
-                              ? "bg-green-100 text-green-800"
-                              : "bg-gray-100 text-gray-800"
-                          }`}
-                        >
-                          {container.State}
-                        </span>
-                      </div>
+                      <Trash2 className="w-4 h-4 text-red-600" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
 
-                      <div className="flex gap-1">
-                        {container.State === "running" ? (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              stopContainer(container.Id);
-                            }}
-                            className="p-1 hover:bg-red-100 rounded transition"
-                            title="Stop"
-                          >
-                            <Square className="w-4 h-4 text-red-600" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              startContainer(container.Id);
-                            }}
-                            className="p-1 hover:bg-green-100 rounded transition"
-                            title="Start"
-                          >
-                            <Play className="w-4 h-4 text-green-600" />
-                          </button>
-                        )}
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            viewLogs(container);
-                          }}
-                          className="p-1 hover:bg-blue-100 rounded transition"
-                          title="View Logs"
-                        >
-                          <Eye className="w-4 h-4 text-blue-600" />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            viewStats(container);
-                          }}
-                          className="p-1 hover:bg-purple-100 rounded transition"
-                          title="View Stats"
-                        >
-                          <BarChart3 className="w-4 h-4 text-purple-600" />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeContainer(container.Id);
-                          }}
-                          className="p-1 hover:bg-red-100 rounded transition"
-                          title="Remove"
-                        >
-                          <Trash2 className="w-4 h-4 text-red-600" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+          {/* Networks Section */}
+          <div className="mt-4 pt-4 border-t">
+            <h3 className="font-semibold text-sm mb-2">Networks</h3>
+            <div className="space-y-2 mb-2">
+              {networks.map(network => (
+                <div key={network} className="text-sm px-2 py-1 bg-gray-100 rounded">
+                  {network}
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="font-semibold mb-3">Images</h2>
-              {images.length === 0 ? (
-                <p className="text-gray-500 text-sm">No images found</p>
-              ) : (
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newNetworkName}
+                onChange={(e) => setNewNetworkName(e.target.value)}
+                placeholder="Network name"
+                className="flex-1 px-2 py-1 text-sm border rounded"
+                onKeyPress={(e) => e.key === 'Enter' && addNetwork()}
+              />
+              <button
+                onClick={addNetwork}
+                className="p-1.5 bg-blue-500 text-white rounded hover:bg-blue-600 transition"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Middle Panel - Service Configuration */}
+        <div className="bg-white rounded-lg shadow-sm border p-4 overflow-auto">
+          {selectedService ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Service Name</label>
+                <input
+                  type="text"
+                  value={selectedService.name}
+                  onChange={(e) => updateService(selectedService.id, { name: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Image</label>
+                <input
+                  type="text"
+                  value={selectedService.image}
+                  onChange={(e) => updateService(selectedService.id, { image: e.target.value })}
+                  placeholder="e.g., nginx:latest"
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Restart Policy</label>
+                <select
+                  value={selectedService.restart}
+                  onChange={(e) => updateService(selectedService.id, { restart: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="no">no</option>
+                  <option value="always">always</option>
+                  <option value="unless-stopped">unless-stopped</option>
+                  <option value="on-failure">on-failure</option>
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-medium">Ports</label>
+                  <button onClick={addPort} className="text-blue-500 hover:text-blue-700">
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
                 <div className="space-y-2">
-                  {images.map((image) => (
-                    <div key={image.Id} className="p-3 border rounded-lg">
-                      <div className="font-medium text-sm">
-                        {image.RepoTags?.[0] || "Untagged"}
-                      </div>
-                      <div className="text-xs text-gray-500 mt-1">
-                        Size: {formatBytes(image.Size)}
-                      </div>
-                      <div className="text-xs text-gray-400">
-                        {new Date(image.Created * 1000).toLocaleDateString()}
-                      </div>
+                  {selectedService.ports.map((port, index) => (
+                    <div key={index} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={port.host}
+                        onChange={(e) => updatePort(index, 'host', e.target.value)}
+                        placeholder="Host port"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <span className="py-1">:</span>
+                      <input
+                        type="text"
+                        value={port.container}
+                        onChange={(e) => updatePort(index, 'container', e.target.value)}
+                        placeholder="Container port"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <button
+                        onClick={() => removePort(index)}
+                        className="p-1 hover:bg-red-100 rounded"
+                      >
+                        <X className="w-4 h-4 text-red-600" />
+                      </button>
                     </div>
                   ))}
                 </div>
-              )}
-            </>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-medium">Environment Variables</label>
+                  <button onClick={addEnvVar} className="text-blue-500 hover:text-blue-700">
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {selectedService.environment.map((env, index) => (
+                    <div key={index} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={env.key}
+                        onChange={(e) => updateEnvVar(index, 'key', e.target.value)}
+                        placeholder="KEY"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <span className="py-1">=</span>
+                      <input
+                        type="text"
+                        value={env.value}
+                        onChange={(e) => updateEnvVar(index, 'value', e.target.value)}
+                        placeholder="value"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <button
+                        onClick={() => removeEnvVar(index)}
+                        className="p-1 hover:bg-red-100 rounded"
+                      >
+                        <X className="w-4 h-4 text-red-600" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-sm font-medium">Volumes</label>
+                  <button onClick={addVolume} className="text-blue-500 hover:text-blue-700">
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {selectedService.volumes.map((volume, index) => (
+                    <div key={index} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={volume.host}
+                        onChange={(e) => updateVolume(index, 'host', e.target.value)}
+                        placeholder="./host/path"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <span className="py-1">:</span>
+                      <input
+                        type="text"
+                        value={volume.container}
+                        onChange={(e) => updateVolume(index, 'container', e.target.value)}
+                        placeholder="/container/path"
+                        className="flex-1 px-2 py-1 text-sm border rounded"
+                      />
+                      <button
+                        onClick={() => removeVolume(index)}
+                        className="p-1 hover:bg-red-100 rounded"
+                      >
+                        <X className="w-4 h-4 text-red-600" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Networks</label>
+                <div className="space-y-1">
+                  {networks.map(network => (
+                    <label key={network} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedService.networks.includes(network)}
+                        onChange={(e) => {
+                          const newNetworks = e.target.checked
+                            ? [...selectedService.networks, network]
+                            : selectedService.networks.filter(n => n !== network);
+                          updateService(selectedService.id, { networks: newNetworks });
+                        }}
+                        className="w-4 h-4"
+                      />
+                      <span className="text-sm">{network}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Depends On</label>
+                <div className="space-y-1">
+                  {services.filter(s => s.id !== selectedService.id).length === 0 ? (
+                    <p className="text-xs text-gray-500 italic">
+                      Add more services to create dependencies
+                    </p>
+                  ) : (
+                    services
+                      .filter(s => s.id !== selectedService.id)
+                      .map(service => (
+                        <label key={service.id} className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedService.depends_on.includes(service.name)}
+                            onChange={(e) => {
+                              const newDeps = e.target.checked
+                                ? [...selectedService.depends_on, service.name]
+                                : selectedService.depends_on.filter(n => n !== service.name);
+                              updateService(selectedService.id, { depends_on: newDeps });
+                            }}
+                            className="w-4 h-4"
+                          />
+                          <span className="text-sm">{service.name}</span>
+                        </label>
+                      ))
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center h-full text-gray-400">
+              Select a service to configure
+            </div>
           )}
         </div>
 
-        {/* Right Panel - Details */}
-        <div className="bg-white rounded-lg shadow-sm border p-4">
-          {selectedContainer ? (
-            <>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold">
-                  {selectedContainer.Names[0]?.replace("/", "")}
-                </h2>
-                <button
-                  onClick={() => setSelectedContainer(null)}
-                  className="text-sm text-gray-500 hover:text-gray-700"
-                >
-                  Close
-                </button>
-              </div>
-
-              {stats && (
-                <div className="mb-4 p-3 bg-gray-50 rounded-lg">
-                  <h3 className="font-medium text-sm mb-2">Resource Usage</h3>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">CPU:</span>
-                      <span className="font-medium">
-                        {calculateCPUPercent(stats)}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Memory:</span>
-                      <span className="font-medium">
-                        {formatBytes(stats.memory_stats.usage)} /{" "}
-                        {formatBytes(stats.memory_stats.limit)}(
-                        {calculateMemoryPercent(stats)}%)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {logs && (
-                <>
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="font-medium text-sm">Logs</h3>
-                    <button
-                      onClick={analyzeLogs}
-                      disabled={isLoading}
-                      className="text-xs px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
-                    >
-                      {isLoading ? "Analyzing..." : "Analyze with AI"}
-                    </button>
-                  </div>
-
-                  <div className="bg-gray-900 rounded-lg p-3 mb-3 max-h-64 overflow-auto">
-                    <pre className="text-xs text-gray-100 whitespace-pre-wrap font-mono">
-                      {logs}
-                    </pre>
-                  </div>
-
-                  {analysis && (
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                      <h4 className="font-medium text-sm text-blue-900 mb-2">
-                        AI Analysis
-                      </h4>
-                      <p className="text-sm text-blue-800 whitespace-pre-wrap">
-                        {analysis}
-                      </p>
-                    </div>
-                  )}
-                </>
-              )}
-            </>
-          ) : (
-            <div className="flex items-center justify-center h-full text-gray-400">
-              Select a container to view details
-            </div>
-          )}
+        {/* Right Panel - YAML Preview */}
+        <div className="bg-white rounded-lg shadow-sm border p-4 flex flex-col">
+          <h2 className="font-semibold mb-3">docker-compose.yml</h2>
+          <div className="flex-1 bg-gray-900 rounded-lg p-4 overflow-auto">
+            <pre className="text-xs text-gray-100 font-mono whitespace-pre">
+              {services.length > 0 ? getYamlString() : "# Add services to generate docker-compose.yml"}
+            </pre>
+          </div>
         </div>
       </div>
     </div>
