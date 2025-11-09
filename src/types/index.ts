@@ -87,6 +87,7 @@ export interface CodeReview {
 }
 
 export interface ElectronAPI {
+  getEnvApiKey: () => Promise<string>;
   executeCommand: (command: string) => Promise<CommandResult>;
   gitStatus: (
     repoPath: string

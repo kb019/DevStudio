@@ -35,8 +35,13 @@ type View =
 
 export default function App() {
   const [currentView, setCurrentView] = useState<View>("git");
-  const { apiKey } = useSettingsStore();
+  const { apiKey, loadApiKeyFromEnv } = useSettingsStore();
   const [showApiWarning, setShowApiWarning] = useState(false);
+
+  // Load API key from .env file on startup
+  useEffect(() => {
+    loadApiKeyFromEnv();
+  }, [loadApiKeyFromEnv]);
 
   useEffect(() => {
     if (apiKey) {

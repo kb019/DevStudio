@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld("electronAPI", {
+  getEnvApiKey: () => ipcRenderer.invoke("get-env-api-key"),
   executeCommand: (command: string) =>
     ipcRenderer.invoke("execute-command", command),
   gitStatus: (repoPath: string) => ipcRenderer.invoke("git-status", repoPath),

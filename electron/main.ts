@@ -6,6 +6,10 @@ import simpleGit, { SimpleGit } from "simple-git";
 import Docker from "dockerode";
 import fs from "fs";
 import { watch } from "chokidar";
+import dotenv from "dotenv";
+
+// Load environment variables from .env file
+dotenv.config();
 
 const execAsync = promisify(exec);
 const isDev = process.env.NODE_ENV === "development";
@@ -112,6 +116,11 @@ app.on("window-all-closed", () => {
 });
 
 // IPC Handlers
+// Get API key from environment variable
+ipcMain.handle("get-env-api-key", async () => {
+  return process.env.CLAUDE_API_KEY || "";
+});
+
 ipcMain.handle("execute-command", async (_event, command: string) => {
   try {
     const { stdout, stderr } = await execAsync(command, {
