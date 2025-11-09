@@ -528,6 +528,7 @@ function detectSQLType(content: string): DatabaseType {
     return "postgresql";
   if (upper.includes("AUTO_INCREMENT")) return "mysql";
   if (upper.includes("AUTOINCREMENT")) return "sqlite";
+  
   return "unknown";
 }
 
