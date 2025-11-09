@@ -129,6 +129,255 @@ Be concise and actionable.`,
   return message.content[0].type === "text" ? message.content[0].text : "";
 }
 
+// ============================================================
+// DOCKER COMPOSE AI FEATURES
+// ============================================================
+
+export interface DockerServiceSuggestion {
+  name: string;
+  image: string;
+  ports?: Array<{ host: string; container: string }>;
+  environment?: Array<{ key: string; value: string }>;
+  volumes?: Array<{ host: string; container: string }>;
+  networks?: string[];
+  restart?: string;
+  depends_on?: string[];
+  reasoning: string;
+}
+
+/**
+ * Generate a complete service configuration from natural language
+ */
+export async function generateDockerService(
+  description: string
+): Promise<DockerServiceSuggestion> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 2048,
+    messages: [
+      {
+        role: "user",
+        content: `Generate a Docker Compose service configuration for: "${description}"
+
+You MUST respond with ONLY a valid JSON object. Start with { and end with }.
+
+JSON format:
+{
+  "name": "service_name",
+  "image": "docker-image:tag",
+  "ports": [{"host": "8080", "container": "80"}],
+  "environment": [{"key": "NODE_ENV", "value": "production"}],
+  "volumes": [{"host": "./data", "container": "/app/data"}],
+  "networks": ["default"],
+  "restart": "unless-stopped",
+  "depends_on": ["other_service"],
+  "reasoning": "Brief explanation of configuration choices"
+}
+
+Use best practices:
+- Choose appropriate official images
+- Set recommended environment variables
+- Configure essential volumes for data persistence
+- Use standard port mappings
+- Apply proper restart policies
+
+CRITICAL: Your entire response must be valid JSON. No markdown, no explanations outside the JSON.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "{}";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBrace = cleanedResponse.indexOf("{");
+  const lastBrace = cleanedResponse.lastIndexOf("}");
+
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleanedResponse = cleanedResponse.substring(firstBrace, lastBrace + 1);
+  }
+
+  return JSON.parse(cleanedResponse);
+}
+
+/**
+ * Optimize existing docker-compose.yml configuration
+ */
+export async function optimizeDockerCompose(
+  yamlContent: string
+): Promise<{
+  suggestions: Array<{
+    service: string;
+    category: "performance" | "security" | "reliability" | "best-practice";
+    issue: string;
+    recommendation: string;
+    priority: "high" | "medium" | "low";
+  }>;
+  summary: string;
+}> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 3072,
+    messages: [
+      {
+        role: "user",
+        content: `Analyze this docker-compose.yml and suggest optimizations:
+
+\`\`\`yaml
+${yamlContent}
+\`\`\`
+
+You MUST respond with ONLY a valid JSON object.
+
+JSON format:
+{
+  "suggestions": [
+    {
+      "service": "service_name",
+      "category": "performance|security|reliability|best-practice",
+      "issue": "What could be improved",
+      "recommendation": "Specific action to take",
+      "priority": "high|medium|low"
+    }
+  ],
+  "summary": "Overall assessment of the configuration"
+}
+
+Focus on:
+- Security vulnerabilities (exposed secrets, privileged mode, etc.)
+- Performance optimizations (resource limits, health checks)
+- Reliability improvements (restart policies, depends_on ordering)
+- Best practices (proper networking, volume management)
+
+CRITICAL: Your entire response must be valid JSON. No markdown.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "{}";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBrace = cleanedResponse.indexOf("{");
+  const lastBrace = cleanedResponse.lastIndexOf("}");
+
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleanedResponse = cleanedResponse.substring(firstBrace, lastBrace + 1);
+  }
+
+  return JSON.parse(cleanedResponse);
+}
+
+/**
+ * Suggest environment variables for a specific service
+ */
+export async function suggestEnvironmentVariables(
+  serviceName: string,
+  image: string
+): Promise<Array<{ key: string; value: string; description: string }>> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 1536,
+    messages: [
+      {
+        role: "user",
+        content: `Suggest essential environment variables for a Docker service:
+
+Service: ${serviceName}
+Image: ${image}
+
+You MUST respond with ONLY a valid JSON array. Start with [ and end with ].
+
+JSON format:
+[
+  {
+    "key": "ENV_VAR_NAME",
+    "value": "recommended_value",
+    "description": "What this variable does"
+  }
+]
+
+Include commonly needed variables for this service type. CRITICAL: Return only valid JSON array.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "[]";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBracket = cleanedResponse.indexOf("[");
+  const lastBracket = cleanedResponse.lastIndexOf("]");
+
+  if (firstBracket !== -1 && lastBracket !== -1 && lastBracket > firstBracket) {
+    cleanedResponse = cleanedResponse.substring(firstBracket, lastBracket + 1);
+  }
+
+  return JSON.parse(cleanedResponse);
+}
+
+/**
+ * Natural language to Docker Compose conversion
+ */
+export async function naturalLanguageToDockerCompose(
+  description: string
+): Promise<string> {
+  if (!client) throw new Error("Claude not initialized");
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 3072,
+    messages: [
+      {
+        role: "user",
+        content: `Convert this description to a complete docker-compose.yml:
+
+"${description}"
+
+Return ONLY the YAML content, properly formatted. No markdown code blocks, no explanations.
+Start with "version: '3.8'" and include all necessary services, networks, and volumes.
+
+Use best practices and include:
+- Appropriate restart policies
+- Health checks where applicable
+- Proper networking
+- Volume management
+- Environment variables
+
+Return ONLY the raw YAML content.`,
+      },
+    ],
+  });
+
+  let yaml = message.content[0].type === "text" ? message.content[0].text : "";
+  
+  // Clean up any markdown formatting
+  yaml = yaml.replace(/```yaml\s*/g, "").replace(/```\s*/g, "").trim();
+  
+  return yaml;
+}
+
 // Log Analysis
 export async function analyzeLogs(
   logs: string,
