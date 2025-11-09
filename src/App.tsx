@@ -7,7 +7,6 @@ import {
   FileText,
   FileCode,
   Brain,
-  Search,
   Database,
 } from "lucide-react";
 import GitManager from "./components/GitManager";
@@ -17,7 +16,6 @@ import DockerManager from "./components/DockerManager";
 import LogAnalyzer from "./components/LogAnalyzer";
 import CodeReviewer from "./components/CodeReviewer";
 import DebugAssistant from "./components/DebugAssistant";
-import SemanticSearch from "./components/SemanticSearch";
 import SQLQueryBuilder from "./components/SQLQueryBuilder";
 import { useSettingsStore } from "./stores/settingsStore";
 import { initializeClaude, isClaudeInitialized } from "./services/claude";
@@ -29,7 +27,6 @@ type View =
   | "logs"
   | "review"
   | "debug"
-  | "search"
   | "sql"
   | "settings";
 
@@ -181,22 +178,6 @@ export default function App() {
           </button>
 
           <button
-            onClick={() => setCurrentView("search")}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-1.5 transition-all duration-200 ${
-              currentView === "search"
-                ? "bg-primary-50 text-primary-700 shadow-sm border border-primary-200"
-                : "hover:bg-gray-50 text-gray-700"
-            }`}
-          >
-            <Search
-              className={`w-5 h-5 ${
-                currentView === "search" ? "text-primary-600" : "text-gray-400"
-              }`}
-            />
-            <span className="font-medium">Semantic Search</span>
-          </button>
-
-          <button
             onClick={() => setCurrentView("sql")}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg mb-1.5 transition-all duration-200 ${
               currentView === "sql"
@@ -242,7 +223,6 @@ export default function App() {
         {currentView === "logs" && <LogAnalyzer />}
         {currentView === "review" && <CodeReviewer />}
         {currentView === "debug" && <DebugAssistant />}
-        {currentView === "search" && <SemanticSearch />}
         {currentView === "sql" && <SQLQueryBuilder />}
         {currentView === "settings" && <Settings />}
       </div>
