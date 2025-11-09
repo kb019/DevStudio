@@ -8,11 +8,9 @@ import {
   X,
   Sparkles,
   Wand2,
-  Lightbulb,
 } from "lucide-react";
 import {
   generateDockerService,
-  optimizeDockerCompose,
   suggestEnvironmentVariables,
   isClaudeInitialized,
   generateDockerfiles,
@@ -56,10 +54,7 @@ export default function DockerManager() {
   // AI Features
   const [aiDescription, setAiDescription] = useState("");
   const [isGeneratingService, setIsGeneratingService] = useState(false);
-  const [isOptimizing, setIsOptimizing] = useState(false);
   const [isSuggestingEnv, setIsSuggestingEnv] = useState(false);
-  const [optimizationSuggestions, setOptimizationSuggestions] = useState<any>(null);
-  const [showAiPanel, setShowAiPanel] = useState(false);
   
   // Dockerfile Generation
   const [isGeneratingDockerfiles, setIsGeneratingDockerfiles] = useState(false);
@@ -193,22 +188,6 @@ export default function DockerManager() {
       alert("Failed to generate service: " + error.message);
     } finally {
       setIsGeneratingService(false);
-    }
-  };
-
-  const optimizeConfiguration = async () => {
-    if (services.length === 0 || !isClaudeInitialized()) return;
-    
-    setIsOptimizing(true);
-    try {
-      const yaml = getYamlString();
-      const result = await optimizeDockerCompose(yaml);
-      setOptimizationSuggestions(result);
-      setShowAiPanel(true);
-    } catch (error: any) {
-      alert("Failed to optimize: " + error.message);
-    } finally {
-      setIsOptimizing(false);
     }
   };
 
@@ -415,15 +394,6 @@ export default function DockerManager() {
             {isGeneratingDockerfiles ? "Generating..." : "Generate Dockerfiles"}
           </button>
           <button
-            onClick={optimizeConfiguration}
-            disabled={services.length === 0 || isOptimizing || !isClaudeInitialized()}
-            className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50"
-            title={!isClaudeInitialized() ? "Set Claude API key in Settings" : "AI-powered optimization tips"}
-          >
-            <Lightbulb className="w-4 h-4" />
-            {isOptimizing ? "..." : "AI Optimize"}
-          </button>
-          <button
             onClick={copyToClipboard}
             className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition"
             disabled={services.length === 0}
@@ -473,42 +443,6 @@ export default function DockerManager() {
       </div>
 
       {/* Optimization Panel */}
-      {showAiPanel && optimizationSuggestions && (
-        <div className="bg-white border-2 border-blue-300 rounded-xl p-5 mb-5 shadow-lg">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="font-bold flex items-center gap-2">
-              <Lightbulb className="w-5 h-5 text-yellow-500" />
-              AI Optimization Suggestions
-            </h3>
-            <button onClick={() => setShowAiPanel(false)} className="p-1 hover:bg-gray-100 rounded">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <p className="text-sm text-gray-600 mb-4">{optimizationSuggestions.summary}</p>
-          <div className="space-y-2">
-            {optimizationSuggestions.suggestions.map((sug: any, idx: number) => (
-              <div key={idx} className={`p-3 rounded-lg border-l-4 ${
-                sug.priority === "high" ? "bg-red-50 border-red-500" :
-                sug.priority === "medium" ? "bg-yellow-50 border-yellow-500" :
-                "bg-blue-50 border-blue-500"
-              }`}>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="font-semibold text-sm">{sug.service}</span>
-                  <span className="px-2 py-0.5 bg-white rounded text-xs">{sug.category}</span>
-                  <span className={`px-2 py-0.5 rounded text-xs ${
-                    sug.priority === "high" ? "bg-red-200 text-red-900" :
-                    sug.priority === "medium" ? "bg-yellow-200 text-yellow-900" :
-                    "bg-blue-200 text-blue-900"
-                  }`}>{sug.priority}</span>
-                </div>
-                <p className="text-sm text-gray-700 mb-1"><strong>Issue:</strong> {sug.issue}</p>
-                <p className="text-sm text-gray-600"><strong>Fix:</strong> {sug.recommendation}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Generated Dockerfiles Panel */}
       {showDockerfilesPanel && generatedDockerfiles.length > 0 && (
         <div className="bg-white border-2 border-green-300 rounded-xl p-5 mb-5 shadow-lg">

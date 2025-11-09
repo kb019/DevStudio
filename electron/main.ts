@@ -145,8 +145,11 @@ ipcMain.handle("git-status", async (_event, repoPath: string) => {
 ipcMain.handle("git-diff", async (_event, repoPath: string) => {
   try {
     const git: SimpleGit = simpleGit(repoPath);
-    const diff = await git.diff(["--cached"]);
-    return { success: true, data: diff };
+    // Get diff for both staged and unstaged changes
+    const stagedDiff = await git.diff(["--cached"]);
+    const unstagedDiff = await git.diff();
+    const combinedDiff = stagedDiff + "\n" + unstagedDiff;
+    return { success: true, data: combinedDiff };
   } catch (error: any) {
     return { success: false, error: error.message };
   }

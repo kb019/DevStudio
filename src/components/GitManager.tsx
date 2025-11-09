@@ -1,13 +1,11 @@
 import { useState, useEffect } from "react";
 import { GitBranch, RefreshCw, Sparkles, FolderOpen } from "lucide-react";
-import { generateCommitMessage } from "../services/claude";
+import { generateCommitMessage, isClaudeInitialized } from "../services/claude";
 import { useSettingsStore } from "../stores/settingsStore";
-import { useDebugContextStore } from "../stores/debugContextStore";
 import type { GitStatus } from "../types";
 
 export default function GitManager() {
   const { repoPath, setRepoPath } = useSettingsStore();
-  const { addRecentCommit, addTimelineEvent } = useDebugContextStore();
   const [status, setStatus] = useState<GitStatus | null>(null);
   const [commitMessage, setCommitMessage] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
@@ -36,58 +34,59 @@ export default function GitManager() {
   };
 
   const generateMessage = async () => {
-    if (!repoPath) return;
+    if (!repoPath) {
+      alert("No repository selected");
+      return;
+    }
+
+    if (!isClaudeInitialized()) {
+      alert("Please set your Claude API key in Settings first");
+      return;
+    }
+
+    if (!status?.files.length) {
+      alert("No changed files to generate commit message for");
+      return;
+    }
 
     setIsGenerating(true);
     try {
+      // Get diff of all changes (staged and unstaged)
       const diffResult = await window.electronAPI.gitDiff(repoPath);
-      if (diffResult.success && diffResult.data) {
-        const message = await generateCommitMessage(
-          diffResult.data,
-          status?.staged || []
-        );
+      
+      if (!diffResult.success) {
+        alert("Failed to get git diff: " + (diffResult.error || "Unknown error"));
+        return;
+      }
+
+      // If no diff data, it means no changes or all changes are untracked
+      let diffData = diffResult.data || "";
+      
+      if (!diffData || diffData.trim().length === 0) {
+        // Generate message based on file list only
+        const fileList = status?.files.map(f => f.path).join("\n") || "";
+        if (!fileList) {
+          alert("No changes detected to generate commit message for");
+          return;
+        }
+        diffData = `Changed files:\n${fileList}`;
+      }
+
+      const message = await generateCommitMessage(
+        diffData,
+        status?.files.map(f => f.path) || []
+      );
+      
+      if (message && message.trim()) {
         setCommitMessage(message);
+      } else {
+        alert("AI generated an empty message. Please try again.");
       }
     } catch (error: any) {
+      console.error("Generate message error:", error);
       alert("Failed to generate message: " + error.message);
     } finally {
       setIsGenerating(false);
-    }
-  };
-
-  const commit = async () => {
-    if (!commitMessage.trim() || !repoPath) return;
-
-    try {
-      const result = await window.electronAPI.gitCommit(
-        repoPath,
-        commitMessage
-      );
-      if (result.success) {
-        // Add to debug context
-        addRecentCommit({
-          hash: "pending", // We don't have the hash yet
-          message: commitMessage,
-          timestamp: new Date(),
-        });
-
-        addTimelineEvent({
-          type: "git",
-          timestamp: new Date(),
-          title: "Git Commit",
-          description: commitMessage,
-          severity: "info",
-          metadata: { files: status?.staged || [] },
-        });
-
-        setCommitMessage("");
-        await loadStatus();
-        alert("Committed successfully!");
-      } else {
-        alert("Commit failed: " + result.error);
-      }
-    } catch (error: any) {
-      alert("Commit failed: " + error.message);
     }
   };
 
@@ -95,7 +94,7 @@ export default function GitManager() {
     if (repoPath) {
       loadStatus();
     }
-  }, []);
+  }, [repoPath]);
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
@@ -187,7 +186,7 @@ export default function GitManager() {
               <h2 className="font-semibold">Commit Message</h2>
               <button
                 onClick={generateMessage}
-                disabled={isGenerating || !status?.staged.length}
+                disabled={isGenerating || !status?.files.length}
                 className="flex items-center gap-2 px-3 py-1.5 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
               >
                 <Sparkles className="w-4 h-4" />
@@ -204,13 +203,6 @@ export default function GitManager() {
             />
 
             <div className="flex gap-2 mt-3">
-              <button
-                onClick={commit}
-                disabled={!commitMessage.trim()}
-                className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
-              >
-                Commit
-              </button>
               <button
                 onClick={() => setCommitMessage("")}
                 className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
