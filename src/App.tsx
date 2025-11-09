@@ -67,8 +67,12 @@ export default function App() {
             <div className="flex items-start gap-2">
               <span className="text-warning-600">⚠️</span>
               <div>
-                <div className="font-medium text-warning-800">API Key Required</div>
-                <div className="text-warning-700 mt-0.5">Set your Claude API key in Settings</div>
+                <div className="font-medium text-warning-800">
+                  API Key Required
+                </div>
+                <div className="text-warning-700 mt-0.5">
+                  Set your Claude API key in Settings
+                </div>
               </div>
             </div>
           </div>
@@ -83,7 +87,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <GitBranch className={`w-5 h-5 ${currentView === "git" ? "text-primary-600" : "text-gray-400"}`} />
+            <GitBranch
+              className={`w-5 h-5 ${
+                currentView === "git" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Git Manager</span>
           </button>
 
@@ -95,7 +103,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <Terminal className={`w-5 h-5 ${currentView === "command" ? "text-primary-600" : "text-gray-400"}`} />
+            <Terminal
+              className={`w-5 h-5 ${
+                currentView === "command" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Command Builder</span>
           </button>
 
@@ -107,7 +119,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <Container className={`w-5 h-5 ${currentView === "docker" ? "text-primary-600" : "text-gray-400"}`} />
+            <Container
+              className={`w-5 h-5 ${
+                currentView === "docker" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Docker Manager</span>
           </button>
 
@@ -119,7 +135,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <FileText className={`w-5 h-5 ${currentView === "logs" ? "text-primary-600" : "text-gray-400"}`} />
+            <FileText
+              className={`w-5 h-5 ${
+                currentView === "logs" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Log Analyzer</span>
           </button>
 
@@ -131,7 +151,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <FileCode className={`w-5 h-5 ${currentView === "review" ? "text-primary-600" : "text-gray-400"}`} />
+            <FileCode
+              className={`w-5 h-5 ${
+                currentView === "review" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Code Reviewer</span>
           </button>
 
@@ -143,7 +167,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <Brain className={`w-5 h-5 ${currentView === "debug" ? "text-primary-600" : "text-gray-400"}`} />
+            <Brain
+              className={`w-5 h-5 ${
+                currentView === "debug" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">AI Debug Assistant</span>
           </button>
 
@@ -155,7 +183,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <Search className={`w-5 h-5 ${currentView === "search" ? "text-primary-600" : "text-gray-400"}`} />
+            <Search
+              className={`w-5 h-5 ${
+                currentView === "search" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Semantic Search</span>
           </button>
 
@@ -167,7 +199,11 @@ export default function App() {
                 : "hover:bg-gray-50 text-gray-700"
             }`}
           >
-            <Database className={`w-5 h-5 ${currentView === "sql" ? "text-primary-600" : "text-gray-400"}`} />
+            <Database
+              className={`w-5 h-5 ${
+                currentView === "sql" ? "text-primary-600" : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">SQL Query Builder</span>
           </button>
         </nav>
@@ -181,7 +217,13 @@ export default function App() {
                 : "hover:bg-white text-gray-700 border border-transparent"
             }`}
           >
-            <SettingsIcon className={`w-5 h-5 ${currentView === "settings" ? "text-primary-600" : "text-gray-400"}`} />
+            <SettingsIcon
+              className={`w-5 h-5 ${
+                currentView === "settings"
+                  ? "text-primary-600"
+                  : "text-gray-400"
+              }`}
+            />
             <span className="font-medium">Settings</span>
           </button>
         </div>

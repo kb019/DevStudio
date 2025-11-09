@@ -5,64 +5,74 @@
 ### Color Palette
 
 **Primary (Blue)**
+
 - `primary-50` to `primary-900` - Main brand color
 - Used for: Active states, primary buttons, links
 
 **Success (Green)**
+
 - `success-50`, `success-100`, `success-500`, `success-600`
 - Used for: Success messages, positive indicators
 
 **Warning (Yellow)**
+
 - `warning-50`, `warning-100`, `warning-500`, `warning-600`
 - Used for: Warnings, pending states
 
 **Danger (Red)**
+
 - `danger-50`, `danger-100`, `danger-500`, `danger-600`
 - Used for: Errors, destructive actions
 
 ### Component Classes
 
 #### Buttons
+
 ```tsx
 // Primary action
-className="btn btn-primary"
+className = "btn btn-primary";
 
-// Secondary action  
-className="btn btn-secondary"
+// Secondary action
+className = "btn btn-secondary";
 
 // Success action
-className="btn btn-success"
+className = "btn btn-success";
 
 // Danger/Delete action
-className="btn btn-danger"
+className = "btn btn-danger";
 ```
 
 #### Inputs
+
 ```tsx
-className="input" // Base input style with focus ring
+className = "input"; // Base input style with focus ring
 ```
 
 #### Cards
+
 ```tsx
-className="card" // White card with border, shadow, and hover effect
+className = "card"; // White card with border, shadow, and hover effect
 ```
 
 #### Badges
+
 ```tsx
-className="badge badge-primary" // Blue badge
-className="badge badge-success" // Green badge
-className="badge badge-warning" // Yellow badge
-className="badge badge-danger"  // Red badge
+className = "badge badge-primary"; // Blue badge
+className = "badge badge-success"; // Green badge
+className = "badge badge-warning"; // Yellow badge
+className = "badge badge-danger"; // Red badge
 ```
 
 ### Layout Guidelines
 
 **Page Container**
+
 ```tsx
 <div className="p-8 max-w-7xl mx-auto">
 ```
 
 **Section Header**
+
 ```tsx
 <div className="flex items-center gap-4 mb-8">
   <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-primary-600 rounded-xl flex items-center justify-center shadow-md">
@@ -76,6 +86,7 @@ className="badge badge-danger"  // Red badge
 ```
 
 **Alert/Info Box**
+
 ```tsx
 // Info
 <div className="bg-gradient-to-r from-blue-50 to-blue-100 border border-blue-200 rounded-xl p-5 shadow-sm animate-slide-in">
@@ -114,6 +125,7 @@ className="badge badge-danger"  // Red badge
 ### Custom Scrollbar
 
 All scrollable areas automatically get custom scrollbar styling:
+
 - Slim 8px width
 - Rounded corners
 - Hover effect
@@ -131,11 +143,13 @@ For visual consistency, wrap icons in colored containers:
 ### Grid Layouts
 
 **Two columns**
+
 ```tsx
 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 ```
 
 **Three columns**
+
 ```tsx
 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 ```

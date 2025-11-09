@@ -25,7 +25,9 @@ export default function Settings() {
         </div>
         <div>
           <h1 className="text-3xl font-bold text-gray-900">Settings</h1>
-          <p className="text-gray-500 text-sm mt-1">Configure your development environment</p>
+          <p className="text-gray-500 text-sm mt-1">
+            Configure your development environment
+          </p>
         </div>
       </div>
 
@@ -65,7 +67,9 @@ export default function Settings() {
 
         <button
           onClick={handleSave}
-          className={`btn ${saved ? 'btn-success' : 'btn-primary'} transition-all`}
+          className={`btn ${
+            saved ? "btn-success" : "btn-primary"
+          } transition-all`}
         >
           <Save className="w-4 h-4" />
           {saved ? "✓ Saved Successfully!" : "Save Settings"}
