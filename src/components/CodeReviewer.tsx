@@ -15,17 +15,21 @@ import {
 } from "../services/claude";
 import { useSettingsStore } from "../stores/settingsStore";
 import { useDebugContextStore } from "../stores/debugContextStore";
+import { useWorkspaceStore } from "../stores/workspaceStore";
 import type { CodeReview, CodeIssue } from "../types";
 
 export default function CodeReviewer() {
   const { repoPath, apiKey } = useSettingsStore();
   const { addOpenFile, addTimelineEvent } = useDebugContextStore();
-  const [selectedFile, setSelectedFile] = useState("");
-  const [code, setCode] = useState("");
-  const [review, setReview] = useState<CodeReview | null>(null);
+  const { codeReviewer, setCodeReviewerState } = useWorkspaceStore();
+  
+  // Initialize from persisted state
+  const [selectedFile, setSelectedFile] = useState(codeReviewer.selectedFile);
+  const [code, setCode] = useState(codeReviewer.code);
+  const [review, setReview] = useState<CodeReview | null>(codeReviewer.review);
   const [isReviewing, setIsReviewing] = useState(false);
   const [selectedIssue, setSelectedIssue] = useState<CodeIssue | null>(null);
-  const [improvement, setImprovement] = useState("");
+  const [improvement, setImprovement] = useState(codeReviewer.improvement);
   const [isGenerating, setIsGenerating] = useState(false);
   const [files, setFiles] = useState<string[]>([]);
   const [claudeInitialized, setClaudeInitialized] = useState(
@@ -36,6 +40,16 @@ export default function CodeReviewer() {
   useEffect(() => {
     setClaudeInitialized(isClaudeInitialized());
   }, [apiKey]);
+
+  // Persist state changes
+  useEffect(() => {
+    setCodeReviewerState({
+      selectedFile,
+      code,
+      review,
+      improvement,
+    });
+  }, [selectedFile, code, review, improvement, setCodeReviewerState]);
 
   const loadFiles = async () => {
     if (!repoPath) {

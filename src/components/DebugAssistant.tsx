@@ -23,6 +23,7 @@ import {
   type DebugAnalysis,
 } from "../services/claude";
 import { useDebugContextStore } from "../stores/debugContextStore";
+import { useWorkspaceStore } from "../stores/workspaceStore";
 
 interface ChatMessage {
   id: string;
@@ -41,14 +42,26 @@ interface ProactiveIssue {
 
 export default function DebugAssistant() {
   const debugContext = useDebugContextStore();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const { debugAssistant, setDebugAssistantState } = useWorkspaceStore();
+  
+  // Initialize from persisted state
+  const [messages, setMessages] = useState<ChatMessage[]>(debugAssistant.messages);
   const [input, setInput] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
-  const [proactiveIssues, setProactiveIssues] = useState<ProactiveIssue[]>([]);
+  const [proactiveIssues, setProactiveIssues] = useState<ProactiveIssue[]>(debugAssistant.proactiveIssues);
   const [currentAnalysis, setCurrentAnalysis] = useState<DebugAnalysis | null>(
-    null
+    debugAssistant.currentAnalysis
   );
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  // Persist state changes
+  useEffect(() => {
+    setDebugAssistantState({
+      messages,
+      proactiveIssues,
+      currentAnalysis,
+    });
+  }, [messages, proactiveIssues, currentAnalysis, setDebugAssistantState]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const claudeInitialized = isClaudeInitialized();
 
