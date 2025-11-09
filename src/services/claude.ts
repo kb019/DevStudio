@@ -1085,3 +1085,124 @@ Return ONLY the JSON object.`,
     throw new Error("Failed to optimize query. Please try again.");
   }
 }
+
+/**
+ * Generate Dockerfile(s) based on repository analysis
+ */
+export async function generateDockerfiles(
+  repoPath: string
+): Promise<{
+  projectType: "frontend" | "backend" | "fullstack" | "unknown";
+  files: Array<{ name: string; content: string; description: string }>;
+  composeIncluded: boolean;
+}> {
+  if (!client) throw new Error("Claude not initialized");
+
+  // Read repository structure
+  const fileList = await window.electronAPI.listFiles(repoPath);
+  if (!fileList.success || !fileList.data) {
+    throw new Error("Failed to read repository");
+  }
+
+  // Get package.json if exists
+  let packageJson = "";
+  const packagePath = `${repoPath}/package.json`;
+  const pkgResult = await window.electronAPI.readFile(packagePath);
+  if (pkgResult.success && pkgResult.data) {
+    packageJson = pkgResult.data;
+  }
+
+  // Get frontend package.json if exists
+  let frontendPackageJson = "";
+  const frontendPkgPath = `${repoPath}/frontend/package.json`;
+  const frontendPkgResult = await window.electronAPI.readFile(frontendPkgPath);
+  if (frontendPkgResult.success && frontendPkgResult.data) {
+    frontendPackageJson = frontendPkgResult.data;
+  }
+
+  // Get backend package.json if exists
+  let backendPackageJson = "";
+  const backendPkgPath = `${repoPath}/backend/package.json`;
+  const backendPkgResult = await window.electronAPI.readFile(backendPkgPath);
+  if (backendPkgResult.success && backendPkgResult.data) {
+    backendPackageJson = backendPkgResult.data;
+  }
+
+  const message = await client.messages.create({
+    model: "claude-sonnet-4-20250514",
+    max_tokens: 8000,
+    messages: [
+      {
+        role: "user",
+        content: `Analyze this repository and generate appropriate Dockerfile(s) and docker-compose.yml if needed.
+
+Repository path: ${repoPath}
+
+File structure (first 100 files):
+${fileList.data.slice(0, 100).join("\n")}
+
+${packageJson ? `Root package.json:\n${packageJson}\n` : ""}
+${frontendPackageJson ? `Frontend package.json:\n${frontendPackageJson}\n` : ""}
+${backendPackageJson ? `Backend package.json:\n${backendPackageJson}\n` : ""}
+
+Analyze and determine:
+1. Is this frontend only, backend only, or fullstack?
+2. What technologies are used (React, Vue, Node, Python, etc.)?
+3. Generate appropriate Dockerfile(s)
+4. If fullstack or multiple services, include docker-compose.yml
+
+Return a JSON object:
+{
+  "projectType": "frontend|backend|fullstack|unknown",
+  "analysis": "Brief analysis of the project structure",
+  "files": [
+    {
+      "name": "Dockerfile" or "frontend/Dockerfile" or "backend/Dockerfile",
+      "content": "Full Dockerfile content with best practices",
+      "description": "What this Dockerfile does"
+    }
+  ],
+  "composeIncluded": true/false
+}
+
+Best practices to include:
+- Multi-stage builds
+- Non-root user
+- .dockerignore recommendations
+- Health checks
+- Proper caching layers
+- Security considerations
+
+Return ONLY the JSON object.`,
+      },
+    ],
+  });
+
+  const responseText =
+    message.content[0].type === "text" ? message.content[0].text : "{}";
+
+  let cleanedResponse = responseText.trim();
+  cleanedResponse = cleanedResponse
+    .replace(/```json\s*/g, "")
+    .replace(/```\s*/g, "")
+    .trim();
+
+  const firstBrace = cleanedResponse.indexOf("{");
+  const lastBrace = cleanedResponse.lastIndexOf("}");
+
+  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+    cleanedResponse = cleanedResponse.substring(firstBrace, lastBrace + 1);
+  }
+
+  try {
+    const result = JSON.parse(cleanedResponse);
+    return {
+      projectType: result.projectType || "unknown",
+      files: result.files || [],
+      composeIncluded: result.composeIncluded || false,
+    };
+  } catch (error) {
+    console.error("Failed to parse Dockerfile generation:", cleanedResponse);
+    throw new Error("Failed to generate Dockerfiles. Please try again.");
+  }
+}

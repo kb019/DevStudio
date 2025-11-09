@@ -15,7 +15,9 @@ import {
   optimizeDockerCompose,
   suggestEnvironmentVariables,
   isClaudeInitialized,
+  generateDockerfiles,
 } from "../services/claude";
+import { useSettingsStore } from "../stores/settingsStore";
 
 interface EnvVar {
   key: string;
@@ -45,6 +47,7 @@ interface Service {
 }
 
 export default function DockerManager() {
+  const { repoPath } = useSettingsStore();
   const [services, setServices] = useState<Service[]>([]);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [networks, setNetworks] = useState<string[]>(["default"]);
@@ -57,6 +60,11 @@ export default function DockerManager() {
   const [isSuggestingEnv, setIsSuggestingEnv] = useState(false);
   const [optimizationSuggestions, setOptimizationSuggestions] = useState<any>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
+  
+  // Dockerfile Generation
+  const [isGeneratingDockerfiles, setIsGeneratingDockerfiles] = useState(false);
+  const [generatedDockerfiles, setGeneratedDockerfiles] = useState<Array<{name: string; content: string; description: string}>>([]);
+  const [showDockerfilesPanel, setShowDockerfilesPanel] = useState(false);
 
   const addService = () => {
     const newService: Service = {
@@ -232,6 +240,48 @@ export default function DockerManager() {
     }
   };
 
+  const generateDockerfilesFromRepo = async () => {
+    if (!repoPath || !isClaudeInitialized()) {
+      alert("Please select a repository in Git Manager and set Claude API key in Settings");
+      return;
+    }
+
+    setIsGeneratingDockerfiles(true);
+    try {
+      const result = await generateDockerfiles(repoPath);
+      setGeneratedDockerfiles(result.files);
+      setShowDockerfilesPanel(true);
+      
+      const projectTypeMsg = 
+        result.projectType === "fullstack" ? "🔥 Fullstack" :
+        result.projectType === "frontend" ? "🎨 Frontend Only" :
+        result.projectType === "backend" ? "⚙️ Backend Only" : "❓ Unknown";
+      
+      alert(`${projectTypeMsg} project detected!\n\nGenerated ${result.files.length} file(s)${result.composeIncluded ? ' including docker-compose.yml' : ''}`);
+    } catch (error: any) {
+      alert("Failed to generate Dockerfiles: " + error.message);
+    } finally {
+      setIsGeneratingDockerfiles(false);
+    }
+  };
+
+  const downloadDockerfile = (name: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name.includes('/') ? name.split('/').pop()! : name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const copyDockerfile = (content: string) => {
+    navigator.clipboard.writeText(content);
+    alert('Copied to clipboard!');
+  };
+
 
 
   const generateDockerCompose = () => {
@@ -356,6 +406,15 @@ export default function DockerManager() {
         </div>
         <div className="flex gap-2">
           <button
+            onClick={generateDockerfilesFromRepo}
+            disabled={!repoPath || isGeneratingDockerfiles || !isClaudeInitialized()}
+            className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition disabled:opacity-50"
+            title={!isClaudeInitialized() ? "Set Claude API key in Settings" : !repoPath ? "Select repo in Git Manager" : "Generate Dockerfile(s) from repo"}
+          >
+            <Sparkles className="w-4 h-4" />
+            {isGeneratingDockerfiles ? "Generating..." : "Generate Dockerfiles"}
+          </button>
+          <button
             onClick={optimizeConfiguration}
             disabled={services.length === 0 || isOptimizing || !isClaudeInitialized()}
             className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition disabled:opacity-50"
@@ -444,6 +503,52 @@ export default function DockerManager() {
                 </div>
                 <p className="text-sm text-gray-700 mb-1"><strong>Issue:</strong> {sug.issue}</p>
                 <p className="text-sm text-gray-600"><strong>Fix:</strong> {sug.recommendation}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Generated Dockerfiles Panel */}
+      {showDockerfilesPanel && generatedDockerfiles.length > 0 && (
+        <div className="bg-white border-2 border-green-300 rounded-xl p-5 mb-5 shadow-lg">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-bold flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-green-600" />
+              Generated Dockerfiles
+            </h3>
+            <button onClick={() => setShowDockerfilesPanel(false)} className="p-1 hover:bg-gray-100 rounded">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="space-y-4">
+            {generatedDockerfiles.map((file, idx) => (
+              <div key={idx} className="border border-gray-200 rounded-lg overflow-hidden">
+                <div className="bg-gray-50 px-4 py-2 flex items-center justify-between border-b">
+                  <div>
+                    <span className="font-semibold text-sm">{file.name}</span>
+                    <p className="text-xs text-gray-600 mt-0.5">{file.description}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => copyDockerfile(file.content)}
+                      className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-200 hover:bg-gray-300 rounded"
+                    >
+                      <Copy className="w-3 h-3" />
+                      Copy
+                    </button>
+                    <button
+                      onClick={() => downloadDockerfile(file.name, file.content)}
+                      className="flex items-center gap-1 px-2 py-1 text-xs bg-blue-500 text-white hover:bg-blue-600 rounded"
+                    >
+                      <Download className="w-3 h-3" />
+                      Download
+                    </button>
+                  </div>
+                </div>
+                <div className="bg-gray-900 p-3 max-h-64 overflow-auto">
+                  <pre className="text-xs text-green-400 font-mono whitespace-pre">{file.content}</pre>
+                </div>
               </div>
             ))}
           </div>
