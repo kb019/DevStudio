@@ -151,13 +151,20 @@ export default function DebugAssistant() {
     try {
       const context = buildDebugContext();
 
-      // Validate we have some context
-      if (!context.logs && !context.gitHistory && !context.code) {
+      // Validate we have meaningful context (not just empty strings)
+      const hasLogs = context.logs && context.logs.trim().length > 0;
+      const hasGitHistory =
+        context.gitHistory && context.gitHistory.trim().length > 0;
+      const hasCode = context.code && context.code.trim().length > 0;
+      const hasDocker =
+        context.dockerStats && context.dockerStats.trim().length > 0;
+
+      if (!hasLogs && !hasGitHistory && !hasCode && !hasDocker) {
         const warningMessage: ChatMessage = {
           id: Date.now().toString(),
           role: "assistant",
           content:
-            "I don't have enough context to analyze. Please:\n\n1. Open the Log Analyzer and load some logs\n2. Use Git Manager to see recent commits\n3. Open a code file in Code Reviewer\n4. Check Docker Manager for container stats\n\nThen try analyzing again.",
+            'I don\'t have enough context to analyze. Please:\n\n1. Open the Log Analyzer and load some logs\n2. Use Git Manager to see recent commits\n3. Open a code file in Code Reviewer\n4. Check Docker Manager for container stats\n\n**Or ask me a specific question about your project!** For example:\n- "What does this project do?"\n- "Explain the architecture"\n- "How does the semantic search feature work?"\n- "What are the main components?"',
           timestamp: new Date(),
         };
         setMessages((prev) => [...prev, warningMessage]);
